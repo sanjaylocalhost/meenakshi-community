@@ -1,0 +1,22 @@
+{
+  "name": "community-super-app-platform",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Multi-community membership & regulated multi-service fintech super app platform (Mobile + Admin CRM/ERP + NestJS Backend)",
+  "scripts": {
+    "install:all": "npm --prefix apps/backend install && npm --prefix apps/admin install && npm --prefix apps/mobile install",
+    "dev:backend": "npm --prefix apps/backend run start:dev",
+    "dev:admin": "npm --prefix apps/admin run dev",
+    "dev:mobile": "npm --prefix apps/mobile run start",
+    "build:backend": "npm --prefix apps/backend run build",
+    "build:admin": "npm --prefix apps/admin run build",
+    "typecheck:mobile": "npm --prefix apps/mobile run typecheck",
+    "prisma:generate": "npm --prefix apps/backend run prisma:generate",
+    "prisma:migrate": "npm --prefix apps/backend run prisma:migrate",
+    "prisma:seed": "npm --prefix apps/backend run prisma:seed",
+    "test:backend": "npm --prefix apps/backend run test"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

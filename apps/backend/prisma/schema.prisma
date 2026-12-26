@@ -1,0 +1,1087 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================================
+// ENUMS
+// ============================================================================
+
+enum UserStatus {
+  PENDING_OTP
+  ACTIVE
+  SUSPENDED
+  DELETED
+}
+
+enum KycStatus {
+  NOT_SUBMITTED
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum MembershipStatus {
+  PENDING_PAYMENT
+  ACTIVE
+  EXPIRED
+  SUSPENDED
+  CANCELLED
+}
+
+enum CommunityStatus {
+  PENDING_APPROVAL
+  ACTIVE
+  SUSPENDED
+}
+
+enum PaymentGateway {
+  CASHFREE
+  RAZORPAY
+}
+
+enum PaymentStatus {
+  PENDING
+  PROCESSING
+  SUCCESS
+  FAILED
+  REFUNDED
+  PARTIALLY_REFUNDED
+}
+
+enum LedgerEntryType {
+  CREDIT
+  DEBIT
+}
+
+enum NotificationChannel {
+  SMS
+  WHATSAPP
+  EMAIL
+  PUSH
+  IN_APP
+}
+
+enum NotificationDeliveryStatus {
+  QUEUED
+  SENT
+  DELIVERED
+  FAILED
+}
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+enum TicketPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+// ============================================================================
+// 1. USER & AUTHENTICATION TABLES
+// ============================================================================
+
+model User {
+  id               String     @id @default(uuid())
+  mobile           String?    @unique
+  isMobileVerified Boolean    @default(false) @map("is_mobile_verified")
+  email            String?    @unique
+  isEmailVerified  Boolean    @default(false) @map("is_email_verified")
+  referralCode     String?    @unique @map("referral_code")
+  referredByUserId String?    @map("referred_by_user_id")
+  bonusPoints      Int        @default(0) @map("bonus_points")
+  status           UserStatus @default(PENDING_OTP)
+  kycStatus        KycStatus  @default(NOT_SUBMITTED) @map("kyc_status")
+  dpdpConsentGiven Boolean    @default(false) @map("dpdp_consent_given")
+  dpdpConsentAt    DateTime?  @map("dpdp_consent_at")
+  lastLoginAt      DateTime?  @map("last_login_at")
+  createdAt        DateTime   @default(now()) @map("created_at")
+  updatedAt        DateTime   @updatedAt @map("updated_at")
+
+  authProviders           UserAuthProvider[]
+  otpVerifications        OtpVerification[]
+  profile                 UserProfile?
+  addresses               UserAddress[]
+  documents               UserDocument[]
+  communityMemberships    CommunityMember[]
+  memberships             Membership[]
+  membershipCards         MembershipCard[]
+  sentInvitations         MemberInvitation[]
+  memberServices          MemberService[]
+  serviceApplications     ServiceApplication[]
+  paymentOrders           PaymentOrder[]
+  loyaltyTransactions     LoyaltyTransaction[]
+  scanPayTransactions     ScanPayTransaction[]
+  notifications           Notification[]
+  notificationPreferences NotificationPreference?
+  supportTickets          SupportTicket[]
+  ecommerceOrders         EcommerceOrder[]
+  chitEnrollments         ChitEnrollment[]
+  goldEnrollments         GoldEnrollment[]
+  loanApplications        LoanApplication[]
+  pigmyAccounts           PigmyAccount[]
+  insurancePolicies       InsurancePolicy[]
+  investmentPortfolios    InvestmentPortfolio[]
+  rechargeTransactions    RechargeTransaction[]
+  fastagVehicles          FastagVehicle[]
+  travelBookings          TravelBooking[]
+
+  @@map("users")
+}
+
+model UserAuthProvider {
+  id             String   @id @default(uuid())
+  userId         String   @map("user_id")
+  provider       String   // "GOOGLE" | "MOBILE_OTP"
+  providerUserId String   @map("provider_user_id")
+  email          String?
+  linkedAt       DateTime @default(now()) @map("linked_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerUserId])
+  @@map("user_auth_providers")
+}
+
+model OtpVerification {
+  id         String    @id @default(uuid())
+  userId     String?   @map("user_id")
+  mobile     String
+  otpHash    String    @map("otp_hash")
+  purpose    String    @default("LOGIN") // LOGIN | REGISTER | SENSITIVE_ACTION
+  attempts   Int       @default(0)
+  expiresAt  DateTime  @map("expires_at")
+  verifiedAt DateTime? @map("verified_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([mobile, createdAt])
+  @@map("otp_verifications")
+}
+
+model UserProfile {
+  id              String    @id @default(uuid())
+  userId          String    @unique @map("user_id")
+  fullName        String    @map("full_name")
+  dateOfBirth     DateTime? @map("date_of_birth")
+  gender          String?
+  occupation      String?
+  avatarUrl       String?   @map("avatar_url")
+  panMasked       String?   @map("pan_masked")
+  aadhaarLast4    String?   @map("aadhaar_last_4")
+  isDirectoryOpen Boolean   @default(true) @map("is_directory_open")
+  bio             String?
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_profiles")
+}
+
+model UserAddress {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  label     String   @default("PRIMARY") // PRIMARY | WORK | BILLING
+  line1     String
+  line2     String?
+  city      String
+  state     String
+  pincode   String
+  country   String   @default("India")
+  isDefault Boolean  @default(true) @map("is_default")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_addresses")
+}
+
+model UserDocument {
+  id              String    @id @default(uuid())
+  userId          String    @map("user_id")
+  docType         String    @map("doc_type") // AADHAAR | PAN | ADDRESS_PROOF | SELFIE | INCOME_PROOF
+  s3Key           String    @map("s3_key")
+  fileName        String    @map("file_name")
+  mimeType        String    @map("mime_type")
+  status          KycStatus @default(PENDING)
+  rejectionReason String?   @map("rejection_reason")
+  verifiedBy      String?   @map("verified_by")
+  verifiedAt      DateTime? @map("verified_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_documents")
+}
+
+// ============================================================================
+// 2. COMMUNITY, LOCALITY, LOYALTY & MEMBERSHIP TABLES
+// ============================================================================
+
+model Community {
+  id                 String          @id @default(uuid())
+  code               String          @unique
+  name               String
+  description        String?
+  category           String          // TRADE | REGIONAL | CULTURAL | PROFESSIONAL | RESIDENTIAL
+  locality           String?
+  city               String?
+  state              String?
+  pincode            String?
+  contactPerson      String?         @map("contact_person")
+  contactMobile      String?         @map("contact_mobile")
+  isFreeRegistration Boolean         @default(true) @map("is_free_registration")
+  createdByUserId    String?         @map("created_by_user_id")
+  referralCodeUsed   String?         @map("referral_code_used")
+  logoUrl            String?         @map("logo_url")
+  status             CommunityStatus @default(ACTIVE)
+  createdAt          DateTime        @default(now()) @map("created_at")
+  updatedAt          DateTime        @updatedAt @map("updated_at")
+
+  members           CommunityMember[]
+  communityServices CommunityService[]
+  invitations       MemberInvitation[]
+
+  @@map("communities")
+}
+
+model CommunityMember {
+  id          String   @id @default(uuid())
+  communityId String   @map("community_id")
+  userId      String   @map("user_id")
+  role        String   @default("MEMBER") // MEMBER | COORDINATOR | PRESIDENT
+  joinedAt    DateTime @default(now()) @map("joined_at")
+  isActive    Boolean  @default(true) @map("is_active")
+
+  community Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([communityId, userId])
+  @@map("community_members")
+}
+
+model LoyaltyTransaction {
+  id            String   @id @default(uuid())
+  userId        String   @map("user_id")
+  type          String   // EARN | REDEEM
+  source        String   // WELCOME_BONUS | COMMUNITY_REGISTER_BONUS | REFERRAL_BONUS | SCAN_PAY_CASHBACK | REDEEM_DISCOUNT
+  points        Int
+  description   String
+  referenceId   String?  @map("reference_id")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("loyalty_transactions")
+}
+
+model ScanPayTransaction {
+  id             String   @id @default(uuid())
+  txnRef         String   @unique @map("txn_ref")
+  userId         String   @map("user_id")
+  payeeName      String   @map("payee_name")
+  payeeUpiOrCard String   @map("payee_upi_or_card")
+  amount         Decimal  @db.Decimal(12, 2)
+  pointsUsed     Int      @default(0) @map("points_used")
+  pointsEarned   Int      @default(0) @map("points_earned")
+  netPaid        Decimal  @map("net_paid") @db.Decimal(12, 2)
+  status         String   @default("SUCCESS")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("scan_pay_transactions")
+}
+
+model MembershipPlan {
+  id           String   @id @default(uuid())
+  code         String   @unique
+  name         String
+  description  String?
+  feeAmount    Decimal  @map("fee_amount") @db.Decimal(12, 2) // Default 2150.00
+  currency     String   @default("INR")
+  durationDays Int      @default(365) @map("duration_days")
+  termsUrl     String?  @map("terms_url")
+  refundPolicy String?  @map("refund_policy")
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  memberships Membership[]
+
+  @@map("membership_plans")
+}
+
+model Membership {
+  id               String           @id @default(uuid())
+  userId           String           @map("user_id")
+  planId           String           @map("plan_id")
+  membershipNumber String           @unique @map("membership_number") // e.g. MEM-2026-000101
+  status           MembershipStatus @default(PENDING_PAYMENT)
+  activatedAt      DateTime?        @map("activated_at")
+  expiresAt        DateTime?        @map("expires_at")
+  renewedCount     Int              @default(0) @map("renewed_count")
+  createdAt        DateTime         @default(now()) @map("created_at")
+  updatedAt        DateTime         @updatedAt @map("updated_at")
+
+  user     User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan     MembershipPlan      @relation(fields: [planId], references: [id])
+  payments MembershipPayment[]
+  card     MembershipCard?
+
+  @@map("memberships")
+}
+
+model MembershipPayment {
+  id             String        @id @default(uuid())
+  membershipId   String        @map("membership_id")
+  paymentOrderId String        @unique @map("payment_order_id")
+  amount         Decimal       @db.Decimal(12, 2)
+  status         PaymentStatus @default(PENDING)
+  paidAt         DateTime?     @map("paid_at")
+  createdAt      DateTime      @default(now()) @map("created_at")
+
+  membership   Membership   @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  paymentOrder PaymentOrder @relation(fields: [paymentOrderId], references: [id])
+
+  @@map("membership_payments")
+}
+
+model MembershipCard {
+  id           String   @id @default(uuid())
+  membershipId String   @unique @map("membership_id")
+  userId       String   @map("user_id")
+  cardNumber   String   @unique @map("card_number")
+  qrPayload    String   @map("qr_payload")
+  tier         String   @default("STANDARD")
+  issuedAt     DateTime @default(now()) @map("issued_at")
+  validUntil   DateTime @map("valid_until")
+  isRevoked    Boolean  @default(false) @map("is_revoked")
+
+  membership Membership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("membership_cards")
+}
+
+model MemberInvitation {
+  id            String    @id @default(uuid())
+  invitedById   String    @map("invited_by_id")
+  communityId   String    @map("community_id")
+  inviteeMobile String    @map("invitee_mobile")
+  inviteeName   String?   @map("invitee_name")
+  inviteCode    String    @unique @map("invite_code")
+  status        String    @default("SENT") // SENT | ACCEPTED | EXPIRED
+  acceptedAt    DateTime? @map("accepted_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  invitedBy User      @relation(fields: [invitedById], references: [id], onDelete: Cascade)
+  community Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
+
+  @@map("member_invitations")
+}
+
+// ============================================================================
+// 3. SERVICE TABLES (CONFIGURABLE ECOSYSTEM)
+// ============================================================================
+
+model ServiceCategory {
+  id          String   @id @default(uuid())
+  slug        String   @unique // ecommerce, chits, gold, loans, pigmy, insurance, investments, recharge, fastag, travel
+  name        String
+  description String?
+  icon        String?
+  sortOrder   Int      @default(0) @map("sort_order")
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  services Service[]
+
+  @@map("service_categories")
+}
+
+model Service {
+  id                 String   @id @default(uuid())
+  categoryId         String   @map("category_id")
+  slug               String   @unique
+  name               String
+  description        String?
+  partnerName        String?  @map("partner_name")
+  regulatoryNote     String?  @map("regulatory_note")
+  requiresKyc        Boolean  @default(false) @map("requires_kyc")
+  requiresMembership Boolean  @default(true) @map("requires_membership")
+  isGloballyEnabled  Boolean  @default(true) @map("is_globally_enabled")
+  configJson         Json?    @map("config_json")
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  category          ServiceCategory      @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  communityServices CommunityService[]
+  memberServices    MemberService[]
+  applications      ServiceApplication[]
+
+  @@map("services")
+}
+
+model CommunityService {
+  id          String   @id @default(uuid())
+  communityId String   @map("community_id")
+  serviceId   String   @map("service_id")
+  isEnabled   Boolean  @default(true) @map("is_enabled")
+  customNotes String?  @map("custom_notes")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  community Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  service   Service   @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+
+  @@unique([communityId, serviceId])
+  @@map("community_services")
+}
+
+model MemberService {
+  id             String   @id @default(uuid())
+  userId         String   @map("user_id")
+  serviceId      String   @map("service_id")
+  enrollmentCode String   @unique @map("enrollment_code")
+  status         String   @default("ACTIVE") // ACTIVE | PAUSED | COMPLETED
+  enrolledAt     DateTime @default(now()) @map("enrolled_at")
+  metadata       Json?
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  service Service @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, serviceId])
+  @@map("member_services")
+}
+
+model ServiceApplication {
+  id          String    @id @default(uuid())
+  userId      String    @map("user_id")
+  serviceId   String    @map("service_id")
+  status      String    @default("SUBMITTED") // SUBMITTED | UNDER_REVIEW | APPROVED | REJECTED
+  formData    Json      @map("form_data")
+  reviewedBy  String?   @map("reviewed_by")
+  reviewNotes String?   @map("review_notes")
+  reviewedAt  DateTime? @map("reviewed_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  service Service @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+
+  @@map("service_applications")
+}
+
+// ============================================================================
+// 4. PAYMENT & TRANSACTION TABLES
+// ============================================================================
+
+model PaymentOrder {
+  id             String         @id @default(uuid())
+  userId         String         @map("user_id")
+  orderNumber    String         @unique @map("order_number")
+  idempotencyKey String         @unique @map("idempotency_key")
+  purpose        String         // MEMBERSHIP_FEE | CHIT_INSTALLMENT | GOLD_INSTALLMENT | LOAN_EMI | ECOMMERCE | RECHARGE | FASTAG | TRAVEL
+  referenceId    String?        @map("reference_id")
+  gateway        PaymentGateway
+  gatewayOrderId String?        @unique @map("gateway_order_id")
+  amount         Decimal        @db.Decimal(12, 2)
+  currency       String         @default("INR")
+  status         PaymentStatus  @default(PENDING)
+  metadata       Json?
+  createdAt      DateTime       @default(now()) @map("created_at")
+  updatedAt      DateTime       @updatedAt @map("updated_at")
+
+  user              User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  membershipPayment MembershipPayment?
+  transactions      PaymentTransaction[]
+  webhooks          PaymentWebhook[]
+  refunds           Refund[]
+  invoice           Invoice?
+
+  @@map("payment_orders")
+}
+
+model PaymentTransaction {
+  id               String         @id @default(uuid())
+  paymentOrderId   String         @map("payment_order_id")
+  gatewayPaymentId String?        @unique @map("gateway_payment_id")
+  gateway          PaymentGateway
+  paymentMethod    String?        @map("payment_method") // UPI | CARD | NETBANKING | WALLET
+  amount           Decimal        @db.Decimal(12, 2)
+  status           PaymentStatus  @default(PENDING)
+  failureReason    String?        @map("failure_reason")
+  rawResponse      Json?          @map("raw_response")
+  settledAt        DateTime?      @map("settled_at")
+  createdAt        DateTime       @default(now()) @map("created_at")
+  updatedAt        DateTime       @updatedAt @map("updated_at")
+
+  paymentOrder PaymentOrder @relation(fields: [paymentOrderId], references: [id], onDelete: Cascade)
+
+  @@map("payment_transactions")
+}
+
+model PaymentWebhook {
+  id             String         @id @default(uuid())
+  paymentOrderId String?        @map("payment_order_id")
+  gateway        PaymentGateway
+  eventType      String         @map("event_type")
+  eventId        String?        @unique @map("event_id")
+  signatureValid Boolean        @default(false) @map("signature_valid")
+  payload        Json
+  processed      Boolean        @default(false)
+  processedAt    DateTime?      @map("processed_at")
+  errorMessage   String?        @map("error_message")
+  receivedAt     DateTime       @default(now()) @map("received_at")
+
+  paymentOrder PaymentOrder? @relation(fields: [paymentOrderId], references: [id], onDelete: SetNull)
+
+  @@map("payment_webhooks")
+}
+
+model Refund {
+  id              String        @id @default(uuid())
+  paymentOrderId  String        @map("payment_order_id")
+  gatewayRefundId String?       @unique @map("gateway_refund_id")
+  amount          Decimal       @db.Decimal(12, 2)
+  reason          String
+  status          PaymentStatus @default(PROCESSING)
+  initiatedBy     String?       @map("initiated_by")
+  processedAt     DateTime?     @map("processed_at")
+  createdAt       DateTime      @default(now()) @map("created_at")
+
+  paymentOrder PaymentOrder @relation(fields: [paymentOrderId], references: [id], onDelete: Cascade)
+
+  @@map("refunds")
+}
+
+model FinancialLedger {
+  id            String          @id @default(uuid())
+  accountCode   String          @map("account_code") // PLATFORM_CASH | MEMBERSHIP_REVENUE | GST_PAYABLE | ESCROW_CHITS | REFUNDS
+  referenceType String          @map("reference_type")
+  referenceId   String          @map("reference_id")
+  entryType     LedgerEntryType @map("entry_type")
+  amount        Decimal         @db.Decimal(12, 2)
+  description   String
+  createdAt     DateTime        @default(now()) @map("created_at")
+
+  @@index([referenceType, referenceId])
+  @@map("financial_ledger")
+}
+
+model Invoice {
+  id             String   @id @default(uuid())
+  paymentOrderId String   @unique @map("payment_order_id")
+  invoiceNumber  String   @unique @map("invoice_number")
+  subtotal       Decimal  @db.Decimal(12, 2)
+  gstAmount      Decimal  @map("gst_amount") @db.Decimal(12, 2)
+  totalAmount    Decimal  @map("total_amount") @db.Decimal(12, 2)
+  pdfUrl         String?  @map("pdf_url")
+  issuedAt       DateTime @default(now()) @map("issued_at")
+
+  paymentOrder PaymentOrder @relation(fields: [paymentOrderId], references: [id], onDelete: Cascade)
+
+  @@map("invoices")
+}
+
+// ============================================================================
+// 5. NOTIFICATION TABLES
+// ============================================================================
+
+model NotificationTemplate {
+  id        String              @id @default(uuid())
+  code      String              @unique
+  channel   NotificationChannel
+  subject   String?
+  body      String
+  dltId     String?             @map("dlt_id")
+  isActive  Boolean             @default(true) @map("is_active")
+  createdAt DateTime            @default(now()) @map("created_at")
+  updatedAt DateTime            @updatedAt @map("updated_at")
+
+  @@map("notification_templates")
+}
+
+model Notification {
+  id        String              @id @default(uuid())
+  userId    String              @map("user_id")
+  eventType String              @map("event_type")
+  channel   NotificationChannel
+  title     String
+  message   String
+  isRead    Boolean             @default(false) @map("is_read")
+  metadata  Json?
+  createdAt DateTime            @default(now()) @map("created_at")
+
+  user User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  logs NotificationLog[]
+
+  @@index([userId, createdAt])
+  @@map("notifications")
+}
+
+model NotificationPreference {
+  id              String   @id @default(uuid())
+  userId          String   @unique @map("user_id")
+  smsEnabled      Boolean  @default(true) @map("sms_enabled")
+  whatsappEnabled Boolean  @default(true) @map("whatsapp_enabled")
+  emailEnabled    Boolean  @default(true) @map("email_enabled")
+  pushEnabled     Boolean  @default(true) @map("push_enabled")
+  marketingOptIn  Boolean  @default(false) @map("marketing_opt_in")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("notification_preferences")
+}
+
+model NotificationLog {
+  id                String                     @id @default(uuid())
+  notificationId    String                     @map("notification_id")
+  channel           NotificationChannel
+  provider          String
+  providerMessageId String?                    @map("provider_message_id")
+  status            NotificationDeliveryStatus @default(QUEUED)
+  errorDetail       String?                    @map("error_detail")
+  sentAt            DateTime?                  @map("sent_at")
+  createdAt         DateTime                   @default(now()) @map("created_at")
+
+  notification Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+
+  @@map("notification_logs")
+}
+
+model NotificationCampaign {
+  id          String              @id @default(uuid())
+  title       String
+  channel     NotificationChannel
+  communityId String?             @map("community_id")
+  messageBody String              @map("message_body")
+  status      String              @default("DRAFT") // DRAFT | SCHEDULED | SENT
+  totalTarget Int                 @default(0) @map("total_target")
+  totalSent   Int                 @default(0) @map("total_sent")
+  scheduledAt DateTime?           @map("scheduled_at")
+  createdBy   String              @map("created_by")
+  createdAt   DateTime            @default(now()) @map("created_at")
+
+  @@map("notification_campaigns")
+}
+
+// ============================================================================
+// 6. ADMIN & SYSTEM TABLES (RBAC, AUDIT, SUPPORT, ADS, SETTINGS)
+// ============================================================================
+
+model Role {
+  id          String   @id @default(uuid())
+  code        String   @unique
+  name        String
+  description String?
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  adminUsers      AdminUser[]
+  rolePermissions RolePermission[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id          String  @id @default(uuid())
+  code        String  @unique
+  module      String
+  description String?
+
+  rolePermissions RolePermission[]
+
+  @@map("permissions")
+}
+
+model RolePermission {
+  roleId       String @map("role_id")
+  permissionId String @map("permission_id")
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model AdminUser {
+  id                String    @id @default(uuid())
+  email             String    @unique
+  passwordHash      String    @map("password_hash")
+  fullName          String    @map("full_name")
+  mobile            String?
+  roleId            String    @map("role_id")
+  assignedCommunity String?   @map("assigned_community")
+  isActive          Boolean   @default(true) @map("is_active")
+  lastLoginAt       DateTime? @map("last_login_at")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+
+  role      Role       @relation(fields: [roleId], references: [id])
+  auditLogs AuditLog[]
+
+  @@map("admin_users")
+}
+
+model AuditLog {
+  id          String   @id @default(uuid())
+  adminUserId String?  @map("admin_user_id")
+  actorType   String   @default("ADMIN") // ADMIN | USER | SYSTEM
+  actorId     String   @map("actor_id")
+  action      String
+  entityType  String   @map("entity_type")
+  entityId    String   @map("entity_id")
+  beforeState Json?    @map("before_state")
+  afterState  Json?    @map("after_state")
+  ipAddress   String?  @map("ip_address")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  adminUser AdminUser? @relation(fields: [adminUserId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId])
+  @@map("audit_logs")
+}
+
+model SupportTicket {
+  id          String         @id @default(uuid())
+  ticketNo    String         @unique @map("ticket_no")
+  userId      String         @map("user_id")
+  category    String
+  subject     String
+  description String
+  status      TicketStatus   @default(OPEN)
+  priority    TicketPriority @default(MEDIUM)
+  assignedTo  String?        @map("assigned_to")
+  resolution  String?
+  resolvedAt  DateTime?      @map("resolved_at")
+  createdAt   DateTime       @default(now()) @map("created_at")
+  updatedAt   DateTime       @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("support_tickets")
+}
+
+model Advertisement {
+  id          String    @id @default(uuid())
+  title       String
+  subtitle    String?
+  imageUrl    String?   @map("image_url")
+  targetRoute String?   @map("target_route")
+  placement   String    @default("HOME_BANNER")
+  communityId String?   @map("community_id")
+  isActive    Boolean   @default(true) @map("is_active")
+  startsAt    DateTime? @map("starts_at")
+  endsAt      DateTime? @map("ends_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  @@map("advertisements")
+}
+
+model AppSetting {
+  key         String   @id
+  value       Json
+  description String?
+  updatedBy   String?  @map("updated_by")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@map("app_settings")
+}
+
+// ============================================================================
+// 7. DOMAIN TABLES FOR ALL 10 MULTI-SERVICE VERTICALS
+// ============================================================================
+
+model EcommerceProduct {
+  id          String   @id @default(uuid())
+  sku         String   @unique
+  name        String
+  category    String
+  price       Decimal  @db.Decimal(12, 2)
+  stock       Int      @default(0)
+  imageUrl    String?  @map("image_url")
+  description String?
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@map("ecommerce_products")
+}
+
+model EcommerceOrder {
+  id             String   @id @default(uuid())
+  orderNo        String   @unique @map("order_no")
+  userId         String   @map("user_id")
+  itemsJson      Json     @map("items_json")
+  totalAmount    Decimal  @map("total_amount") @db.Decimal(12, 2)
+  deliveryStatus String   @default("PLACED") @map("delivery_status")
+  paymentStatus  String   @default("PENDING") @map("payment_status")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("ecommerce_orders")
+}
+
+model ChitGroup {
+  id                 String    @id @default(uuid())
+  groupCode          String    @unique @map("group_code")
+  name               String
+  chitValue          Decimal   @map("chit_value") @db.Decimal(12, 2)
+  monthlyInstallment Decimal   @map("monthly_installment") @db.Decimal(12, 2)
+  durationMonths     Int       @map("duration_months")
+  maxMembers         Int       @map("max_members")
+  nextAuctionDate    DateTime? @map("next_auction_date")
+  status             String    @default("OPEN")
+  createdAt          DateTime  @default(now()) @map("created_at")
+
+  enrollments ChitEnrollment[]
+  bids        ChitBid[]
+
+  @@map("chit_groups")
+}
+
+model ChitEnrollment {
+  id               String   @id @default(uuid())
+  chitGroupId      String   @map("chit_group_id")
+  userId           String   @map("user_id")
+  ticketNumber     Int      @map("ticket_number")
+  totalPaid        Decimal  @default(0) @map("total_paid") @db.Decimal(12, 2)
+  installmentsPaid Int      @default(0) @map("installments_paid")
+  prizeWon         Boolean  @default(false) @map("prize_won")
+  status           String   @default("ACTIVE")
+  enrolledAt       DateTime @default(now()) @map("enrolled_at")
+
+  chitGroup ChitGroup @relation(fields: [chitGroupId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([chitGroupId, userId])
+  @@map("chit_enrollments")
+}
+
+model ChitBid {
+  id           String   @id @default(uuid())
+  chitGroupId  String   @map("chit_group_id")
+  userId       String   @map("user_id")
+  auctionMonth Int      @map("auction_month")
+  bidAmount    Decimal  @map("bid_amount") @db.Decimal(12, 2)
+  status       String   @default("SUBMITTED")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  chitGroup ChitGroup @relation(fields: [chitGroupId], references: [id], onDelete: Cascade)
+
+  @@map("chit_bids")
+}
+
+model GoldScheme {
+  id             String   @id @default(uuid())
+  schemeCode     String   @unique @map("scheme_code")
+  name           String
+  monthlyAmount  Decimal  @map("monthly_amount") @db.Decimal(12, 2)
+  durationMonths Int      @map("duration_months")
+  bonusPercent   Decimal  @default(0) @map("bonus_percent") @db.Decimal(5, 2)
+  purity         String   @default("22K 916")
+  isActive       Boolean  @default(true) @map("is_active")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  enrollments GoldEnrollment[]
+
+  @@map("gold_schemes")
+}
+
+model GoldEnrollment {
+  id               String   @id @default(uuid())
+  goldSchemeId     String   @map("gold_scheme_id")
+  userId           String   @map("user_id")
+  totalDeposited   Decimal  @default(0) @map("total_deposited") @db.Decimal(12, 2)
+  accumulatedGrams Decimal  @default(0) @map("accumulated_grams") @db.Decimal(10, 4)
+  installmentsPaid Int      @default(0) @map("installments_paid")
+  maturityDate     DateTime @map("maturity_date")
+  redemptionStatus String   @default("ACCUMULATING")
+  enrolledAt       DateTime @default(now()) @map("enrolled_at")
+
+  goldScheme GoldScheme @relation(fields: [goldSchemeId], references: [id], onDelete: Cascade)
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("gold_enrollments")
+}
+
+model LoanApplication {
+  id              String    @id @default(uuid())
+  loanNo          String    @unique @map("loan_no")
+  userId          String    @map("user_id")
+  loanType        String    @map("loan_type")
+  partnerLender   String    @default("Partner NBFC") @map("partner_lender")
+  requestedAmount Decimal   @map("requested_amount") @db.Decimal(12, 2)
+  approvedAmount  Decimal?  @map("approved_amount") @db.Decimal(12, 2)
+  interestRatePa  Decimal   @default(12.5) @map("interest_rate_pa") @db.Decimal(5, 2)
+  tenureMonths    Int       @map("tenure_months")
+  monthlyEmi      Decimal?  @map("monthly_emi") @db.Decimal(12, 2)
+  status          String    @default("SUBMITTED")
+  disbursedAt     DateTime? @map("disbursed_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  user User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  emis LoanEmi[]
+
+  @@map("loan_applications")
+}
+
+model LoanEmi {
+  id                String    @id @default(uuid())
+  loanApplicationId String    @map("loan_application_id")
+  installmentNo     Int       @map("installment_no")
+  dueDate           DateTime  @map("due_date")
+  amount            Decimal   @db.Decimal(12, 2)
+  status            String    @default("DUE")
+  paidAt            DateTime? @map("paid_at")
+
+  loanApplication LoanApplication @relation(fields: [loanApplicationId], references: [id], onDelete: Cascade)
+
+  @@map("loan_emis")
+}
+
+model PigmyAccount {
+  id          String   @id @default(uuid())
+  accountNo   String   @unique @map("account_no")
+  userId      String   @map("user_id")
+  agentId     String   @map("agent_id")
+  agentName   String   @map("agent_name")
+  dailyTarget Decimal  @map("daily_target") @db.Decimal(10, 2)
+  balance     Decimal  @default(0) @db.Decimal(12, 2)
+  status      String   @default("ACTIVE")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  user        User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  collections PigmyCollection[]
+
+  @@map("pigmy_accounts")
+}
+
+model PigmyCollection {
+  id             String   @id @default(uuid())
+  pigmyAccountId String   @map("pigmy_account_id")
+  amount         Decimal  @db.Decimal(10, 2)
+  collectedBy    String   @map("collected_by")
+  receiptNo      String   @unique @map("receipt_no")
+  collectedAt    DateTime @default(now()) @map("collected_at")
+
+  pigmyAccount PigmyAccount @relation(fields: [pigmyAccountId], references: [id], onDelete: Cascade)
+
+  @@map("pigmy_collections")
+}
+
+model InsurancePolicy {
+  id          String    @id @default(uuid())
+  policyNo    String    @unique @map("policy_no")
+  userId      String    @map("user_id")
+  category    String
+  insurerName String    @map("insurer_name")
+  sumInsured  Decimal   @map("sum_insured") @db.Decimal(12, 2)
+  premium     Decimal   @db.Decimal(12, 2)
+  status      String    @default("QUOTED")
+  renewalDate DateTime? @map("renewal_date")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("insurance_policies")
+}
+
+model InvestmentPortfolio {
+  id             String   @id @default(uuid())
+  userId         String   @map("user_id")
+  productName    String   @map("product_name")
+  productType    String   @map("product_type")
+  partnerEntity  String   @map("partner_entity")
+  investedAmount Decimal  @map("invested_amount") @db.Decimal(12, 2)
+  currentValue   Decimal  @map("current_value") @db.Decimal(12, 2)
+  status         String   @default("ACTIVE")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("investment_portfolios")
+}
+
+model RechargeTransaction {
+  id          String   @id @default(uuid())
+  userId      String   @map("user_id")
+  txnRef      String   @unique @map("txn_ref")
+  serviceType String   @map("service_type")
+  operator    String
+  consumerNo  String   @map("consumer_no")
+  amount      Decimal  @db.Decimal(10, 2)
+  status      String   @default("SUCCESS")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("recharge_transactions")
+}
+
+model FastagVehicle {
+  id         String   @id @default(uuid())
+  userId     String   @map("user_id")
+  vehicleNo  String   @map("vehicle_no")
+  issuerBank String   @map("issuer_bank")
+  tagId      String   @unique @map("tag_id")
+  balance    Decimal  @default(0) @db.Decimal(10, 2)
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, vehicleNo])
+  @@map("fastag_vehicles")
+}
+
+model TravelPackage {
+  id              String   @id @default(uuid())
+  packageCode     String   @unique @map("package_code")
+  title           String
+  destination     String
+  durationDays    Int      @map("duration_days")
+  pricePerPerson  Decimal  @map("price_per_person") @db.Decimal(12, 2)
+  installmentPlan Boolean  @default(true) @map("installment_plan")
+  isActive        Boolean  @default(true) @map("is_active")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  bookings TravelBooking[]
+
+  @@map("travel_packages")
+}
+
+model TravelBooking {
+  id              String   @id @default(uuid())
+  bookingNo       String   @unique @map("booking_no")
+  travelPackageId String   @map("travel_package_id")
+  userId          String   @map("user_id")
+  travelers       Int      @default(1)
+  totalAmount     Decimal  @map("total_amount") @db.Decimal(12, 2)
+  paidAmount      Decimal  @default(0) @map("paid_amount") @db.Decimal(12, 2)
+  status          String   @default("CONFIRMED")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  travelPackage TravelPackage @relation(fields: [travelPackageId], references: [id], onDelete: Cascade)
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("travel_bookings")
+}
