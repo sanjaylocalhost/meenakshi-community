@@ -2,6 +2,10 @@ import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 
 function resolveApiRootUrl(): string {
+  // Main production server
+  return 'http://13.50.226.82:5000';
+
+  /* Local development fallback:
   if (Platform.OS === 'web') {
     return 'http://localhost:5000';
   }
@@ -13,6 +17,7 @@ function resolveApiRootUrl(): string {
     }
   }
   return Platform.OS === 'android' ? 'http://10.0.2.2:5000' : 'http://localhost:5000';
+  */
 }
 
 export const API_ROOT_URL = resolveApiRootUrl();

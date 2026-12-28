@@ -12,6 +12,8 @@ async function bootstrap() {
     helmet({
       contentSecurityPolicy: false,
       crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' },
+      originAgentCluster: false,
+      hsts: false,
     }),
   );
   app.enableCors({
@@ -49,8 +51,8 @@ async function bootstrap() {
   SwaggerModule.setup('api/docs', app, document);
 
   const port = process.env.PORT || 5000;
-  await app.listen(port);
-  console.log(`Backend API running on http://localhost:${port}/${apiPrefix}`);
+  await app.listen(port, '0.0.0.0');
+  console.log(`Backend API running on http://0.0.0.0:${port}/${apiPrefix}`);
   console.log(`Swagger Docs available at http://localhost:${port}/api/docs`);
 }
 

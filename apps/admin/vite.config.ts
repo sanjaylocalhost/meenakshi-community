@@ -7,11 +7,11 @@ export default defineConfig({
     port: 5173,
     proxy: {
       '/api': {
-        target: 'http://localhost:5000',
+        target: 'http://13.50.226.82:5000', // Local fallback: 'http://localhost:5000'
         changeOrigin: true,
       },
       '/auth': {
-        target: 'http://localhost:5000',
+        target: 'http://13.50.226.82:5000', // Local fallback: 'http://localhost:5000'
         changeOrigin: true,
       },
     },
