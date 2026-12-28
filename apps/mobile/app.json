@@ -7,11 +7,6 @@
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "icon": "./src/assests/MC_logo2.png",
-    "splash": {
-      "image": "./src/assests/MC_logo2.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#0B6E4F"
-    },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "in.meenakshicommunity.app"
@@ -29,7 +24,17 @@
       "bundler": "metro"
     },
     "plugins": [
-      "expo-web-browser"
+      "expo-web-browser",
+      "expo-status-bar",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./src/assests/MC_logo2.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "backgroundColor": "#0B6E4F"
+        }
+      ]
     ],
     "extra": {
       "eas": {
