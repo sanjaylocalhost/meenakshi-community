@@ -39,15 +39,44 @@ export const DEFAULT_ADS: PromoAd[] = [
 ];
 
 export const QUICK_LOCAL_SEARCH_CHIPS = [
+  { label: 'Battery', query: 'battery' },
+  { label: 'GST & Audit', query: 'gst' },
+  { label: 'IT Solutions', query: 'it solutions' },
+  { label: 'Wholesale', query: 'wholesale' },
+  { label: 'Helpers', query: 'helper' },
+  { label: 'Cleaners', query: 'cleaner' },
+  { label: 'Decoration', query: 'decoration' },
+  { label: 'Accountant', query: 'accountant' },
+  { label: 'Designers', query: 'designer' },
+  { label: 'Clothes', query: 'clothes' },
+  { label: 'Hardware', query: 'hardware' },
+  { label: 'Interiors', query: 'interior' },
+  { label: 'Painter', query: 'painter' },
+  { label: 'Furniture', query: 'furniture' },
   { label: 'Carpenter', query: 'carpenter' },
   { label: 'Doctor', query: 'doctor' },
   { label: 'Garage', query: 'garage' },
-  { label: 'Washing', query: 'washing' },
-  { label: 'Lawyer', query: 'lawyer' },
-  { label: 'Insurance', query: 'insurance' },
   { label: 'Gold Shop', query: 'gold' },
-  { label: 'Electrician', query: 'electrician' },
-  { label: 'Plumber', query: 'plumber' },
+];
+
+export interface MonthCalendarItem {
+  month: string;
+  events: Array<{ day: string; title: string; venue: string; tone: 'emerald' | 'maroon' | 'gold' }>;
+}
+
+export const YEARLY_MONTH_CALENDAR: MonthCalendarItem[] = [
+  { month: 'Jan', events: [{ day: '14', title: 'Thai Pongal & Kolam Utsavam', venue: 'Meenakshi Courtyard', tone: 'emerald' }] },
+  { month: 'Feb', events: [{ day: '18', title: 'Free Health & Eye Camp', venue: 'Community Hall', tone: 'emerald' }] },
+  { month: 'Mar', events: [{ day: '22', title: 'Women Entrepreneurs Bazaar', venue: 'Main Lawn', tone: 'gold' }] },
+  { month: 'Apr', events: [{ day: '07', title: 'Ugadi New Year Prayers', venue: 'Temple Hall', tone: 'maroon' }, { day: '15', title: 'Sri Rama Navami Bhajans', venue: 'Courtyard', tone: 'gold' }] },
+  { month: 'May', events: [{ day: '10', title: 'Summer Kids Art & Coding Camp', venue: 'Block A Hall', tone: 'emerald' }] },
+  { month: 'Jun', events: [{ day: '21', title: 'Yoga & Senior Wellness Meet', venue: 'Main Lawn', tone: 'emerald' }] },
+  { month: 'Jul', events: [{ day: '19', title: 'Business Networking & GST Clinic', venue: 'Community Hall', tone: 'gold' }] },
+  { month: 'Aug', events: [{ day: '15', title: 'Independence Day Flag Hoisting', venue: 'Courtyard', tone: 'maroon' }] },
+  { month: 'Sep', events: [{ day: '04', title: 'Ganesh Chaturthi Celebration', venue: 'Temple Hall', tone: 'emerald' }] },
+  { month: 'Oct', events: [{ day: '09', title: 'Navratri & 9-Step Golu', venue: 'Block B Hall', tone: 'maroon' }, { day: '29', title: 'Deepavali Lamp Lighting', venue: 'Main Lawn', tone: 'gold' }] },
+  { month: 'Nov', events: [{ day: '14', title: 'Karthigai Deepam Evening', venue: 'Courtyard', tone: 'gold' }] },
+  { month: 'Dec', events: [{ day: '26', title: 'Annual Community Meet & Dinner', venue: 'Main Lawn', tone: 'emerald' }] },
 ];
 
 export const KNOWN_LOCALITIES = [
@@ -60,6 +89,61 @@ export const KNOWN_LOCALITIES = [
   'Malleshwaram',
   'HITEC City',
   'Adyar',
+];
+
+export interface CommunityWish {
+  id: string;
+  type: 'BIRTHDAY' | 'ANNIVERSARY';
+  names: string;
+  tag: string;
+  message: string;
+  initials: string;
+  avatarBg: string;
+}
+
+export const COMMUNITY_WISHES: CommunityWish[] = [
+  {
+    id: 'w1',
+    type: 'BIRTHDAY',
+    names: 'Lakshmi Sundaram',
+    tag: 'Birthday Today',
+    message: 'Warm birthday wishes from the Meenakshi family!',
+    initials: 'LS',
+    avatarBg: '#8E1F3F',
+  },
+  {
+    id: 'w2',
+    type: 'ANNIVERSARY',
+    names: 'Suresh & Kavitha',
+    tag: '25th Anniversary',
+    message: 'Congratulations on a joyful silver jubilee together!',
+    initials: 'SK',
+    avatarBg: '#0B6E4F',
+  },
+];
+
+export const ATTENDING_AVATARS = [
+  { initials: 'PR', bg: '#0B6E4F' },
+  { initials: 'MK', bg: '#8E1F3F' },
+  { initials: 'RS', bg: '#9B6B00' },
+  { initials: 'VN', bg: '#08543C' },
+];
+
+export const HOME_ANNOUNCEMENTS = [
+  {
+    id: 'ann-1',
+    badge: 'Community Meet',
+    title: 'Annual community meet & dinner',
+    meta: '28 Dec · 6:00 PM · Meenakshi Courtyard',
+    tone: 'maroon' as const,
+  },
+  {
+    id: 'ann-2',
+    badge: 'Free Health Camp',
+    title: 'Senior citizen eye & sugar checkup',
+    meta: '05 Jan · 8:30 AM · Community Hall',
+    tone: 'emerald' as const,
+  },
 ];
 
 export const INITIAL_LOCAL_PROVIDERS: LocalProvider[] = [
@@ -203,7 +287,7 @@ export const INITIAL_LOCAL_PROVIDERS: LocalProvider[] = [
     name: 'Divya Nair & Associates',
     occupation: 'Chartered Accountant & GST Filing',
     category: 'Accountant',
-    keywords: ['ca', 'chartered accountant', 'tax', 'gst', 'audit', 'itr'],
+    keywords: ['ca', 'chartered accountant', 'accountant', 'tax', 'gst', 'auditor', 'audit', 'itr'],
     locality: 'HITEC City',
     city: 'Hyderabad',
     pincode: '500081',
@@ -211,6 +295,126 @@ export const INITIAL_LOCAL_PROVIDERS: LocalProvider[] = [
     phone: '+91 98490 12345',
     rating: '4.9',
     kycVerified: true,
-    bio: 'MSME GST returns, ITR filing & business registration.',
+    bio: 'MSME GST returns, ITR filing & business audit.',
+  },
+  {
+    id: 'lp-11',
+    name: 'Shree Power Battery Hub',
+    occupation: 'Car, Bike & Inverter Batteries',
+    category: 'Battery',
+    keywords: ['battery', 'inverter', 'ups', 'exide', 'amaron', 'jumpstart'],
+    locality: 'Jayanagar',
+    city: 'Bengaluru',
+    pincode: '560011',
+    community: 'Meenakshi Community',
+    phone: '+91 98450 33112',
+    rating: '4.8',
+    kycVerified: true,
+    bio: 'Instant battery replacement & doorstep inverter check.',
+  },
+  {
+    id: 'lp-12',
+    name: 'Karthik IT Solutions',
+    occupation: 'Laptop, WiFi, CCTV & Web Setup',
+    category: 'IT Solutions',
+    keywords: ['it solutions', 'it', 'computer', 'laptop', 'cctv', 'software', 'website', 'wifi'],
+    locality: 'Indiranagar',
+    city: 'Bengaluru',
+    pincode: '560038',
+    community: 'Meenakshi Community',
+    phone: '+91 99002 44881',
+    rating: '4.9',
+    kycVerified: true,
+    bio: 'CCTV installation, billing software & office IT support.',
+  },
+  {
+    id: 'lp-13',
+    name: 'Ananya Flower & Event Decor',
+    occupation: 'Flower, Stage & Pooja Decoration',
+    category: 'Decoration',
+    keywords: ['decoration', 'flower decoration', 'wedding', 'event', 'stage', 'pooja'],
+    locality: 'Chickpet',
+    city: 'Bengaluru',
+    pincode: '560002',
+    community: 'Meenakshi Community',
+    phone: '+91 97401 66772',
+    rating: '4.9',
+    kycVerified: true,
+    bio: 'Festive, wedding, cradle & housewarming decorations.',
+  },
+  {
+    id: 'lp-14',
+    name: 'Sri Murugan Wholesale Mart',
+    occupation: 'Grocery & Provision Wholesale',
+    category: 'Wholesale',
+    keywords: ['wholesale', 'grocery', 'bulk', 'rice', 'oil', 'provision'],
+    locality: 'Chickpet',
+    city: 'Bengaluru',
+    pincode: '560002',
+    community: 'Meenakshi Community',
+    phone: '+91 98801 22990',
+    rating: '4.8',
+    kycVerified: true,
+    bio: 'Bulk orders for events, shops & community functions.',
+  },
+  {
+    id: 'lp-15',
+    name: 'CleanHome Helpers & Cleaners',
+    occupation: 'Home Cleaning, Maids & Helpers',
+    category: 'Cleaners',
+    keywords: ['cleaner', 'cleaners', 'cleaning', 'helper', 'helpers', 'maid', 'deep clean'],
+    locality: 'Jayanagar',
+    city: 'Bengaluru',
+    pincode: '560011',
+    community: 'Meenakshi Community',
+    phone: '+91 96114 77880',
+    rating: '4.7',
+    kycVerified: true,
+    bio: 'Trusted shifting helpers, deep cleaning & festival prep.',
+  },
+  {
+    id: 'lp-16',
+    name: 'Vastra Silk & Clothes Boutique',
+    occupation: 'Sarees, Tailoring & Ethnic Wear',
+    category: 'Clothes',
+    keywords: ['clothes', 'saree', 'boutique', 'tailor', 'dress', 'silk', 'designer'],
+    locality: 'Malleshwaram',
+    city: 'Bengaluru',
+    pincode: '560003',
+    community: 'Meenakshi Community',
+    phone: '+91 98456 11900',
+    rating: '4.9',
+    kycVerified: true,
+    bio: 'Festive sarees, kids ethnic wear & custom blouse tailoring.',
+  },
+  {
+    id: 'lp-17',
+    name: 'Kala Interiors & Painters',
+    occupation: 'Home Interiors, Painting & False Ceiling',
+    category: 'Interiors',
+    keywords: ['interior', 'interiors', 'painter', 'painting', 'furniture', 'designer', 'hardware'],
+    locality: 'Koramangala',
+    city: 'Bengaluru',
+    pincode: '560034',
+    community: 'Meenakshi Community',
+    phone: '+91 99801 55221',
+    rating: '4.8',
+    kycVerified: true,
+    bio: 'Wall texture painting, modular furniture & hardware fittings.',
+  },
+  {
+    id: 'lp-18',
+    name: 'Metro Hardware & Plywoods',
+    occupation: 'Hardware, Paints & Furniture Fittings',
+    category: 'Hardware',
+    keywords: ['hardware', 'paint', 'plywood', 'locks', 'furniture', 'tools'],
+    locality: 'Vijayanagar',
+    city: 'Bengaluru',
+    pincode: '560040',
+    community: 'Meenakshi Community',
+    phone: '+91 98440 88221',
+    rating: '4.8',
+    kycVerified: true,
+    bio: 'Asian Paints, doors, hinges, kitchen baskets & tools.',
   },
 ];

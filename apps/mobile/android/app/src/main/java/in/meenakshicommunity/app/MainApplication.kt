@@ -1,4 +1,4 @@
-package `in`.unitycommunity.app
+package `in`.meenakshicommunity.app
 
 import android.app.Application
 import android.content.res.Configuration

@@ -23,7 +23,7 @@ export const GoogleGLogo: React.FC<{ size?: number }> = ({ size = 20 }) => (
   </Svg>
 );
 
-export const MailSvgIcon: React.FC<{ size?: number; color?: string }> = ({ size = 18, color = '#64748B' }) => (
+export const MailSvgIcon: React.FC<{ size?: number; color?: string }> = ({ size = 18, color = '#52606D' }) => (
   <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
     <Rect x="3" y="5" width="18" height="14" rx="2.5" stroke={color} strokeWidth={1.9} />
     <Path d="M4 7L12 13L20 7" stroke={color} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" />
@@ -37,7 +37,7 @@ export const UserSvgIcon: React.FC<{ size?: number; color?: string }> = ({ size 
   </Svg>
 );
 
-export const UserPlusSvgIcon: React.FC<{ size?: number; color?: string }> = ({ size = 17, color = '#64748B' }) => (
+export const UserPlusSvgIcon: React.FC<{ size?: number; color?: string }> = ({ size = 17, color = '#52606D' }) => (
   <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
     <Circle cx="10" cy="8" r="3.6" stroke={color} strokeWidth={1.9} />
     <Path d="M3.5 19.5C4.2 16.4 6.8 14.5 10 14.5C13.2 14.5 15.8 16.4 16.5 19.5" stroke={color} strokeWidth={1.9} strokeLinecap="round" />
@@ -54,41 +54,36 @@ export const LockSvgIcon: React.FC<{ size?: number; color?: string }> = ({ size 
 );
 
 export const AuthSkylineIllustration: React.FC = () => (
-  <View style={{ width: '100%', height: 112, overflow: 'hidden', marginTop: 4 }}>
-    <Svg width="100%" height="112" viewBox="0 0 360 112" preserveAspectRatio="xMidYMax slice">
-      <Rect x="10" y="34" width="32" height="78" rx="4" fill="#E6EEFA" />
-      <Rect x="48" y="18" width="38" height="94" rx="4" fill="#DCE7F9" />
-      <Rect x="94" y="42" width="28" height="70" rx="4" fill="#E8F0FC" />
-      <Rect x="234" y="30" width="34" height="82" rx="4" fill="#E6EEFA" />
-      <Rect x="274" y="14" width="42" height="98" rx="4" fill="#DCE7F9" />
-      <Rect x="322" y="40" width="30" height="72" rx="4" fill="#E8F0FC" />
+  <View style={{ width: '100%', height: 102, overflow: 'hidden', marginTop: 4 }}>
+    <Svg width="100%" height="102" viewBox="0 0 360 102" preserveAspectRatio="xMidYMax slice">
+      {/* Subtle temple-inspired silhouette & warm emerald hills */}
+      <Rect x="14" y="42" width="28" height="60" rx="4" fill="#D4ECE2" opacity={0.45} />
+      <Rect x="50" y="26" width="34" height="76" rx="4" fill="#BCE1D2" opacity={0.45} />
+      <Rect x="272" y="24" width="38" height="78" rx="4" fill="#BCE1D2" opacity={0.45} />
+      <Rect x="316" y="44" width="28" height="58" rx="4" fill="#D4ECE2" opacity={0.45} />
 
-      <Circle cx="26" cy="84" r="14" fill="#34D399" opacity={0.85} />
-      <Circle cx="42" cy="90" r="12" fill="#10B981" opacity={0.85} />
-      <Circle cx="332" cy="84" r="14" fill="#34D399" opacity={0.85} />
-      <Circle cx="316" cy="90" r="12" fill="#10B981" opacity={0.85} />
+      {/* Festive community members silhouettes */}
+      <Path d="M90 102 C90 72 122 72 122 102 Z" fill="#0B6E4F" />
+      <Circle cx="106" cy="59" r="10.5" fill="#1F2933" />
+      <Path d="M120 102 C120 74 150 74 150 102 Z" fill="#8E1F3F" />
+      <Circle cx="135" cy="63" r="10" fill="#2D3748" />
+      <Path d="M148 102 C148 68 188 68 188 102 Z" fill="#D4A017" />
+      <Circle cx="168" cy="55" r="11" fill="#1F2933" />
+      <Path d="M186 102 C186 74 218 74 218 102 Z" fill="#0B6E4F" />
+      <Circle cx="202" cy="63" r="10" fill="#2D3748" />
+      <Path d="M216 102 C216 70 252 70 252 102 Z" fill="#8E1F3F" />
+      <Circle cx="234" cy="58" r="10.5" fill="#1F2933" />
 
-      <Path d="M86 112 C86 80 120 80 120 112 Z" fill="#1D63EC" />
-      <Circle cx="103" cy="66" r="11" fill="#1E293B" />
-      <Path d="M118 112 C118 82 150 82 150 112 Z" fill="#8B5CF6" />
-      <Circle cx="134" cy="70" r="10.5" fill="#334155" />
-      <Path d="M148 112 C148 76 190 76 190 112 Z" fill="#FCD34D" />
-      <Circle cx="169" cy="62" r="11.5" fill="#0F172A" />
-      <Path d="M188 112 C188 82 222 82 222 112 Z" fill="#F43F5E" />
-      <Circle cx="205" cy="70" r="10.5" fill="#1E293B" />
-      <Path d="M220 112 C220 78 258 78 258 112 Z" fill="#0EA5E9" />
-      <Circle cx="239" cy="65" r="11" fill="#0F172A" />
-
-      <Path d="M0 100 Q90 82 180 96 T360 94 L360 112 L0 112 Z" fill="#F5F8FE" />
+      <Path d="M0 90 Q90 74 180 86 T360 84 L360 102 L0 102 Z" fill="#FFF9F0" />
     </Svg>
   </View>
 );
 
 export const BottomWaveDecoration: React.FC = () => (
-  <View style={{ width: '100%', height: 78, marginTop: 8 }}>
-    <Svg width="100%" height="100%" viewBox="0 0 360 72" preserveAspectRatio="none">
-      <Path d="M0 36 Q90 6 185 32 T360 20 L360 72 L0 72 Z" fill="#DCE9FC" opacity={0.78} />
-      <Path d="M0 48 Q120 24 240 44 T360 36 L360 72 L0 72 Z" fill="#C7DDFB" opacity={0.62} />
+  <View style={{ width: '100%', height: 68, marginTop: 8 }}>
+    <Svg width="100%" height="100%" viewBox="0 0 360 68" preserveAspectRatio="none">
+      <Path d="M0 32 Q90 6 185 30 T360 18 L360 68 L0 68 Z" fill="#DCEFE7" opacity={0.9} />
+      <Path d="M0 44 Q120 22 240 42 T360 32 L360 68 L0 68 Z" fill="#B9DFD1" opacity={0.7} />
     </Svg>
   </View>
 );

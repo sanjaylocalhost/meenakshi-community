@@ -20,6 +20,7 @@ import {
 } from '../../shared/components/AppIcons';
 import { COLORS } from '../../shared/theme';
 import { LoyaltyEntry, MobileCommunity, SavedAddressItem } from '../../shared/types';
+import { WonVoucher } from '../home/WeeklySpinWheel';
 import { DigitalMembershipCard } from '../rewards/DigitalMembershipCard';
 
 export type ProfileSection =
@@ -60,6 +61,8 @@ interface Props {
   onOpenSupport: () => void;
   onOpenLanguage: () => void;
   onLogout: () => void;
+  scanCount?: number;
+  savedVouchers?: WonVoucher[];
 }
 
 export const ProfileScreen: React.FC<Props> = ({
@@ -91,6 +94,8 @@ export const ProfileScreen: React.FC<Props> = ({
   onOpenSupport,
   onOpenLanguage,
   onLogout,
+  scanCount = 0,
+  savedVouchers = [],
 }) => {
   const { t } = useI18n();
 
@@ -111,6 +116,9 @@ export const ProfileScreen: React.FC<Props> = ({
   const [waNotif, setWaNotif] = useState(true);
   const [pushNotif, setPushNotif] = useState(true);
   const [pinLock, setPinLock] = useState(false);
+  const [aadhaarPhoto, setAadhaarPhoto] = useState('');
+  const [panPhoto, setPanPhoto] = useState('');
+  const [profilePhoto, setProfilePhoto] = useState('');
 
   const kycStatusLabel =
     session.kycStatus === 'VERIFIED'
@@ -155,6 +163,13 @@ export const ProfileScreen: React.FC<Props> = ({
             {session.hasActiveMembership ? 'Active · ₹2,150' : '₹2,150'}
           </Text>
         </TouchableOpacity>
+
+        <View style={styles.scanStatRow}>
+          <Text style={styles.scanStatLabel}>Total QR scans</Text>
+          <View style={styles.scanStatBadge}>
+            <Text style={styles.scanStatValue}>{scanCount} {scanCount === 1 ? 'scan' : 'scans'}</Text>
+          </View>
+        </View>
       </View>
 
       {/* 2x3 Action Grid matching Profile screen design */}
@@ -284,6 +299,45 @@ export const ProfileScreen: React.FC<Props> = ({
           <TextInput style={styles.input} value={kycPan} onChangeText={setKycPan} autoCapitalize="characters" />
           <Text style={styles.label}>Aadhaar Last 4 Digits</Text>
           <TextInput style={styles.input} value={kycAadhaar} onChangeText={setKycAadhaar} maxLength={4} keyboardType="number-pad" />
+
+          <Text style={styles.label}>Upload Profile, Aadhaar & PAN Photos</Text>
+          <TouchableOpacity
+            style={[styles.uploadBox, profilePhoto ? styles.uploadBoxDone : undefined]}
+            onPress={() => setProfilePhoto(`profile_${Date.now().toString().slice(-4)}.jpg`)}
+          >
+            <Text style={styles.uploadTitle}>
+              {profilePhoto ? 'Profile Photo Attached ✓' : '+ Upload Profile Photo'}
+            </Text>
+            <Text style={styles.uploadSub}>
+              {profilePhoto || 'Clear member selfie / passport photo (JPG/PNG)'}
+            </Text>
+          </TouchableOpacity>
+          <View style={styles.row2}>
+            <TouchableOpacity
+              style={[styles.uploadBox, aadhaarPhoto ? styles.uploadBoxDone : undefined]}
+              onPress={() => setAadhaarPhoto(`aadhaar_${Date.now().toString().slice(-4)}.jpg`)}
+            >
+              <Text style={styles.uploadTitle}>
+                {aadhaarPhoto ? 'Aadhaar Attached ✓' : '+ Aadhaar Photo'}
+              </Text>
+              <Text style={styles.uploadSub}>
+                {aadhaarPhoto || 'Front & Back (JPG/PNG)'}
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.uploadBox, panPhoto ? styles.uploadBoxDone : undefined]}
+              onPress={() => setPanPhoto(`pan_${Date.now().toString().slice(-4)}.jpg`)}
+            >
+              <Text style={styles.uploadTitle}>
+                {panPhoto ? 'PAN Attached ✓' : '+ PAN Card Photo'}
+              </Text>
+              <Text style={styles.uploadSub}>
+                {panPhoto || 'Clear front image'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+
           <Text style={styles.label}>Locality / Street Address</Text>
           <TextInput style={styles.input} value={kycLocality} onChangeText={setKycLocality} />
           <View style={styles.row2}>
@@ -418,6 +472,27 @@ export const ProfileScreen: React.FC<Props> = ({
         </View>
       )}
 
+      <Text style={styles.sectionTitle}>My Offer Vouchers ({savedVouchers.length})</Text>
+      {savedVouchers.length === 0 ? (
+        <View style={styles.whiteCard}>
+          <Text style={styles.commMeta}>
+            Spin the Weekly Lucky Wheel on Home to unlock flat 50% brand vouchers!
+          </Text>
+        </View>
+      ) : (
+        savedVouchers.map((v) => (
+          <View key={v.id} style={styles.voucherCard}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.voucherBrand}>{v.brand} · {v.offer}</Text>
+              <Text style={styles.commMeta}>{v.desc} · {v.wonAt}</Text>
+            </View>
+            <View style={styles.voucherCodePill}>
+              <Text style={styles.voucherCodeText}>{v.code}</Text>
+            </View>
+          </View>
+        ))
+      )}
+
       <Text style={styles.sectionTitle}>Bonus points ledger</Text>
       {loyaltyHistory.map((item) => (
         <View key={item.id} style={styles.ledgerCard}>
@@ -470,6 +545,67 @@ const styles = StyleSheet.create({
   memFeeRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 14, paddingTop: 2 },
   memFeeLabel: { color: COLORS.muted, fontSize: 14, fontWeight: '500' },
   memFeeAmount: { color: COLORS.text, fontSize: 15.5, fontWeight: '800' },
+  scanStatRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 12,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.border,
+  },
+  scanStatLabel: { color: COLORS.text, fontSize: 14, fontWeight: '600' },
+  scanStatBadge: {
+    backgroundColor: COLORS.primaryLight,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    borderWidth: 1,
+    borderColor: COLORS.primaryBorder,
+  },
+  scanStatValue: { color: COLORS.primary, fontSize: 13.5, fontWeight: '800' },
+  uploadBox: {
+    flex: 1,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: COLORS.primaryBorder,
+    backgroundColor: COLORS.primaryLight,
+    borderRadius: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 10,
+  },
+  uploadBoxDone: {
+    borderStyle: 'solid',
+    borderColor: COLORS.primary,
+    backgroundColor: COLORS.successBg,
+  },
+  uploadTitle: { color: COLORS.primaryDark, fontSize: 12.5, fontWeight: '700', textAlign: 'center' },
+  uploadSub: { color: COLORS.muted, fontSize: 11, marginTop: 2, textAlign: 'center' },
+  voucherCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: COLORS.amberBg,
+    borderRadius: 14,
+    padding: 13,
+    marginBottom: 8,
+    borderWidth: 1,
+    borderColor: '#EBD391',
+    gap: 10,
+  },
+  voucherBrand: { fontSize: 14.5, fontWeight: '800', color: COLORS.amberText },
+  voucherCodePill: {
+    backgroundColor: COLORS.white,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: COLORS.primary,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  voucherCodeText: { color: COLORS.primary, fontSize: 12, fontWeight: '800' },
 
   tileGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 10, marginBottom: 12 },
   gridTile: {

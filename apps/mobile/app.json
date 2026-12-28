@@ -10,7 +10,7 @@
     "splash": {
       "image": "./src/assests/MC_logo2.png",
       "resizeMode": "contain",
-      "backgroundColor": "#FFFFFF"
+      "backgroundColor": "#0B6E4F"
     },
     "ios": {
       "supportsTablet": true,

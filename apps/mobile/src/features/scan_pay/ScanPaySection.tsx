@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  Animated,
+  Easing,
   Linking,
   Platform,
-  Share,
   StyleSheet,
   Text,
   TextInput,
@@ -10,13 +11,15 @@ import {
   View,
 } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
-import { QrCodeSvg } from '../../shared/components/QrCodeSvg';
-import { COLORS } from '../../shared/theme';
+import Svg, { Path } from 'react-native-svg';
+import { useReduceMotion } from '../../shared/hooks/useReduceMotion';
+import { COLORS, FONTS, RADIUS, SHADOWS } from '../../shared/theme';
 import { MobileTransaction } from '../../shared/types';
 
 interface Props {
   bonusPoints: number;
   transactions: MobileTransaction[];
+  onQrScanned?: () => void;
   onRecordPayment: (payload: {
     payeeName: string;
     payeeUpi: string;
@@ -25,76 +28,113 @@ interface Props {
   }) => Promise<string>;
 }
 
+const TorchIcon: React.FC<{ on: boolean }> = ({ on }) => (
+  <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+    <Path
+      d="M9 2H15L14 7H10L9 2ZM8 7H16L14.5 11.5V21A1 1 0 0 1 13.5 22H10.5A1 1 0 0 1 9.5 21V11.5L8 7Z"
+      fill={on ? '#FACC15' : 'none'}
+      stroke={on ? '#FACC15' : '#FFFFFF'}
+      strokeWidth={1.9}
+      strokeLinejoin="round"
+    />
+  </Svg>
+);
+
 export const ScanPaySection: React.FC<Props> = ({
   bonusPoints,
-  transactions,
+  onQrScanned,
   onRecordPayment,
 }) => {
   const [permission, requestPermission] = useCameraPermissions();
-  const [cameraOpen, setCameraOpen] = useState(false);
+  const [mode, setMode] = useState<'SCAN' | 'PAY'>('SCAN');
+  const [torchOn, setTorchOn] = useState(false);
 
-  const [payeeName, setPayeeName] = useState('Sri Lakshmi Provision Store');
-  const [payeeUpi, setPayeeUpi] = useState('lakshmistore@okaxis');
-  const [payAmount, setPayAmount] = useState('450');
-  const [redeemPoints, setRedeemPoints] = useState(true);
+  const [payeeName, setPayeeName] = useState('');
+  const [payeeUpi, setPayeeUpi] = useState('');
+  const [payAmount, setPayAmount] = useState('');
+  const [note, setNote] = useState('');
   const [statusMsg, setStatusMsg] = useState('');
 
-  const numericAmount = Number(payAmount) || 0;
-  const discountPts = redeemPoints ? Math.min(bonusPoints, Math.floor(numericAmount * 0.1)) : 0;
-  const netPay = Math.max(1, numericAmount - discountPts);
+  const reduceMotion = useReduceMotion();
+  const scanLineAnim = useRef(new Animated.Value(0)).current;
 
-  const upiQuery = `pa=${encodeURIComponent(payeeUpi.trim())}&pn=${encodeURIComponent(payeeName.trim() || 'Merchant')}&am=${netPay.toFixed(2)}&cu=INR&tn=${encodeURIComponent('Meenakshi Community Scan & Pay')}`;
-  const upiUri = `upi://pay?${upiQuery}`;
+  useEffect(() => {
+    if (mode !== 'SCAN' || reduceMotion) return;
+    scanLineAnim.setValue(0);
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(scanLineAnim, {
+          toValue: 1,
+          duration: 1650,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: Platform.OS !== 'web',
+        }),
+        Animated.timing(scanLineAnim, {
+          toValue: 0,
+          duration: 1650,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: Platform.OS !== 'web',
+        }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [mode, reduceMotion, scanLineAnim]);
+
+  const numericAmount = Number(payAmount) || 0;
+  const noteText = note.trim() || 'Meenakshi Community Scan & Pay';
+  const upiParams = [
+    `pa=${encodeURIComponent(payeeUpi.trim() || 'merchant@upi')}`,
+    `pn=${encodeURIComponent(payeeName.trim() || 'Merchant')}`,
+    ...(numericAmount > 0 ? [`am=${numericAmount.toFixed(2)}`] : []),
+    `cu=INR`,
+    `tn=${encodeURIComponent(noteText)}`,
+  ].join('&');
+  const upiUri = `upi://pay?${upiParams}`;
 
   const handleBarcodeScanned = ({ data }: { data: string }) => {
-    setCameraOpen(false);
+    onQrScanned?.();
     if (data.startsWith('upi://pay')) {
       try {
         const parsed = new URL(data);
-        const pa = parsed.searchParams.get('pa');
-        const pn = parsed.searchParams.get('pn');
-        const am = parsed.searchParams.get('am');
-        if (pa) setPayeeUpi(pa);
-        if (pn) setPayeeName(pn);
-        if (am) setPayAmount(am);
-        setStatusMsg(`Scanned UPI ID: ${pa || data}`);
+        setPayeeUpi(parsed.searchParams.get('pa') || data);
+        setPayeeName(parsed.searchParams.get('pn') || 'UPI Merchant');
+        setPayAmount(parsed.searchParams.get('am') || '');
+        setNote(parsed.searchParams.get('tn') || '');
       } catch {
-        setStatusMsg(`Scanned QR: ${data}`);
+        setPayeeUpi(data);
+        setPayeeName('UPI Merchant');
       }
     } else {
       setPayeeUpi(data);
-      setStatusMsg(`Scanned QR payload: ${data}`);
+      setPayeeName('Scanned Payee');
     }
-  };
-
-  const openCameraScanner = async () => {
-    if (!permission?.granted) {
-      const res = await requestPermission();
-      if (!res.granted) {
-        setStatusMsg('Camera permission denied. Enter UPI ID below or enable camera.');
-        return;
-      }
-    }
-    setCameraOpen(true);
+    setTorchOn(false);
+    setMode('PAY');
   };
 
   const launchUpiApp = async (app: 'GPAY' | 'PHONEPE' | 'PAYTM' | 'ANY') => {
+    if (numericAmount <= 0) {
+      setStatusMsg('Please enter an amount greater than ₹0.');
+      return;
+    }
+
     const receiptMsg = await onRecordPayment({
       payeeName: payeeName.trim() || 'Merchant',
       payeeUpi: payeeUpi.trim() || 'merchant@upi',
       amount: numericAmount,
-      useBonusPoints: redeemPoints,
+      useBonusPoints: false,
     });
 
     const targetUrl =
       app === 'GPAY'
         ? Platform.OS === 'ios'
-          ? `gpay://upi/pay?${upiQuery}`
-          : `tez://upi/pay?${upiQuery}`
+          ? `gpay://upi/pay?${upiParams}`
+          : `tez://upi/pay?${upiParams}`
         : app === 'PHONEPE'
-          ? `phonepe://pay?${upiQuery}`
+          ? `phonepe://pay?${upiParams}`
           : app === 'PAYTM'
-            ? `paytmmp://pay?${upiQuery}`
+            ? `paytmmp://pay?${upiParams}`
             : upiUri;
 
     try {
@@ -103,240 +143,383 @@ export const ScanPaySection: React.FC<Props> = ({
         await Linking.openURL(targetUrl);
       } else if (app !== 'ANY' && (await Linking.canOpenURL(upiUri))) {
         await Linking.openURL(upiUri);
-      } else {
-        setStatusMsg(`${receiptMsg} · Scan the generated QR above using ${app} on your phone.`);
-        return;
       }
     } catch {
-      // Fallback status shown cleanly on desktop web
+      // ignore on web
     }
     setStatusMsg(receiptMsg);
   };
 
-  const handleSharePayment = async () => {
-    try {
-      await Share.share({
-        title: `Pay ₹${netPay} to ${payeeName}`,
-        message: `Pay ₹${netPay} to ${payeeName} (${payeeUpi}) via Google Pay / PhonePe / Paytm:\n${upiUri}`,
-        url: upiUri,
-      });
-    } catch {
-      setStatusMsg(`UPI Link ready to copy/share: ${upiUri}`);
+  const laserY = scanLineAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, 224],
+  });
+
+  if (mode === 'SCAN') {
+    if (!permission?.granted) {
+      return (
+        <View style={styles.permCard}>
+          <Text style={styles.permTitle}>Scan & Pay</Text>
+          <Text style={styles.permSub}>
+            Allow camera access to scan any UPI QR code directly.
+          </Text>
+          <TouchableOpacity style={styles.permBtn} onPress={requestPermission}>
+            <Text style={styles.permBtnText}>Enable Camera Scanner</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.manualLinkBtn}
+            onPress={() => {
+              setPayeeName('Sri Lakshmi Store');
+              setPayeeUpi('lakshmistore@okaxis');
+              setMode('PAY');
+            }}
+          >
+            <Text style={styles.manualLinkText}>Enter UPI ID manually</Text>
+          </TouchableOpacity>
+        </View>
+      );
     }
-  };
+
+    return (
+      <View style={styles.fullScanWrap}>
+        <CameraView
+          style={styles.fullCamera}
+          facing="back"
+          enableTorch={torchOn}
+          barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
+          onBarcodeScanned={handleBarcodeScanned}
+        />
+
+        {/* Subtle Dark Overlay with Gold Scanning Frame */}
+        <View pointerEvents="none" style={styles.scanOverlay}>
+          <Text style={styles.scanHeading}>Scan any UPI QR</Text>
+          <View style={styles.scanFrame}>
+            {!reduceMotion && (
+              <Animated.View
+                style={[styles.laser, { transform: [{ translateY: laserY }] }]}
+              />
+            )}
+          </View>
+          <Text style={styles.scanHint}>
+            Google Pay · PhonePe · Paytm · BHIM
+          </Text>
+        </View>
+
+        {/* Bottom Floating Torch & Manual Trigger */}
+        <View style={styles.scanBottomControls}>
+          <TouchableOpacity
+            style={[styles.torchBtn, torchOn && styles.torchBtnOn]}
+            onPress={() => setTorchOn((prev) => !prev)}
+            accessibilityLabel={torchOn ? 'Turn off torch' : 'Turn on torch'}
+          >
+            <TorchIcon on={torchOn} />
+            <Text style={[styles.torchLabel, torchOn && { color: '#FACC15' }]}>
+              {torchOn ? 'Torch On' : 'Torch'}
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.enterUpiPill}
+            onPress={() => {
+              setTorchOn(false);
+              setMode('PAY');
+            }}
+          >
+            <Text style={styles.enterUpiText}>Enter UPI ID</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    );
+  }
 
   return (
-    <View>
-      <View style={styles.headerRow}>
-        <Text style={styles.pageHeader}>Scan & Pay</Text>
+    <View style={styles.payCard}>
+      <View style={styles.payHeader}>
+        <Text style={styles.payTitle}>Pay</Text>
         <TouchableOpacity
-          style={styles.scanToggleBtn}
-          onPress={() => (cameraOpen ? setCameraOpen(false) : openCameraScanner())}
+          style={styles.rescanPill}
+          onPress={() => {
+            setStatusMsg('');
+            setMode('SCAN');
+          }}
         >
-          <Text style={styles.scanToggleText}>{cameraOpen ? 'Close camera' : 'Open camera'}</Text>
+          <Text style={styles.rescanText}>Scan Again</Text>
         </TouchableOpacity>
       </View>
 
-      {cameraOpen ? (
-        <View style={styles.cameraContainer}>
-          <CameraView
-            style={styles.cameraView}
-            facing="back"
-            barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
-            onBarcodeScanned={handleBarcodeScanned}
-          />
-          <Text style={styles.cameraOverlayText}>Point camera at any Google Pay / PhonePe / UPI QR</Text>
-        </View>
-      ) : (
-        <View style={styles.qrDisplayCard}>
-          <Text style={styles.qrHeaderTitle}>Your UPI payment QR</Text>
-          <QrCodeSvg value={upiUri} size={136} color={COLORS.navy} />
-          <Text style={styles.qrPayeeLabel}>{payeeName}</Text>
-          <Text style={styles.qrUpiLabel}>
-            {payeeUpi} · ₹{netPay}
-          </Text>
-        </View>
-      )}
+      <TextInput
+        style={styles.payeeInput}
+        value={payeeName}
+        onChangeText={setPayeeName}
+        placeholder="Payee Name"
+        placeholderTextColor={COLORS.muted}
+      />
+      <TextInput
+        style={styles.upiInput}
+        value={payeeUpi}
+        onChangeText={setPayeeUpi}
+        autoCapitalize="none"
+        placeholder="UPI ID (e.g. name@okaxis)"
+        placeholderTextColor={COLORS.muted}
+      />
 
-      <View style={styles.whiteCard}>
-        <Text style={styles.label}>Merchant / payee name</Text>
-        <TextInput style={styles.input} value={payeeName} onChangeText={setPayeeName} />
-
-        <Text style={styles.label}>UPI ID</Text>
+      <View style={styles.amountBox}>
+        <Text style={styles.rupee}>₹</Text>
         <TextInput
-          style={styles.input}
-          value={payeeUpi}
-          onChangeText={setPayeeUpi}
-          autoCapitalize="none"
-          placeholder="merchant@okaxis"
-          placeholderTextColor={COLORS.muted}
-        />
-
-        <Text style={styles.label}>Amount (₹)</Text>
-        <TextInput
-          style={[styles.input, styles.amountInput]}
+          style={styles.amountInput}
           value={payAmount}
-          onChangeText={setPayAmount}
-          keyboardType="numeric"
+          onChangeText={(v) => setPayAmount(v.replace(/[^0-9.]/g, ''))}
+          keyboardType="decimal-pad"
+          placeholder="Enter amount"
+          placeholderTextColor="#9AA5B1"
         />
-
-        <TouchableOpacity style={styles.pointsToggle} onPress={() => setRedeemPoints(!redeemPoints)}>
-          <Text style={styles.pointsToggleText}>
-            {redeemPoints ? 'Redeem' : 'Skip'} {bonusPoints} bonus points
-          </Text>
-          <View style={styles.discountBadge}>
-            <Text style={styles.discountBadgeText}>Save ₹{discountPts}</Text>
-          </View>
-        </TouchableOpacity>
-
-        {statusMsg ? <Text style={styles.successMsg}>{statusMsg}</Text> : null}
-
-        <Text style={styles.upiLaunchLabel}>Pay with your UPI app</Text>
-        <View style={styles.upiAppsRow}>
-          <TouchableOpacity style={styles.upiChip} onPress={() => launchUpiApp('GPAY')}>
-            <Text style={styles.upiChipText}>Google{'\n'}Pay</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.upiChip} onPress={() => launchUpiApp('PHONEPE')}>
-            <Text style={styles.upiChipText}>PhonePe</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.upiChip} onPress={() => launchUpiApp('PAYTM')}>
-            <Text style={styles.upiChipText}>Paytm</Text>
-          </TouchableOpacity>
-        </View>
-
-        <View style={styles.actionRow}>
-          <TouchableOpacity style={[styles.primaryBtn, { flex: 1 }]} onPress={() => launchUpiApp('ANY')}>
-            <Text style={styles.primaryBtnText}>Pay ₹{netPay} via UPI</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.shareBtn} onPress={handleSharePayment}>
-            <Text style={styles.shareBtnText}>Share</Text>
-          </TouchableOpacity>
-        </View>
       </View>
 
-      {transactions.length > 0 && (
-        <>
-          <Text style={styles.sectionTitle}>Recent payments</Text>
-          {transactions.slice(0, 5).map((t) => (
-            <View key={t.id} style={styles.txnCard}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.txnTitle}>{t.title}</Text>
-                <Text style={styles.txnMeta}>
-                  {t.orderNumber} · {t.date}
-                </Text>
-              </View>
-              <Text style={styles.txnAmount}>₹{t.amount}</Text>
-            </View>
-          ))}
-        </>
-      )}
+      <TextInput
+        style={styles.noteInput}
+        value={note}
+        onChangeText={setNote}
+        placeholder="Add a message (optional)"
+        placeholderTextColor="#9AA5B1"
+      />
+
+      {statusMsg ? <Text style={styles.statusMsg}>{statusMsg}</Text> : null}
+
+      <TouchableOpacity
+        style={[styles.proceedBtn, numericAmount <= 0 && styles.proceedBtnDisabled]}
+        onPress={() => launchUpiApp('ANY')}
+      >
+        <Text style={[styles.proceedText, numericAmount <= 0 && { color: '#6B7280' }]}>
+          {numericAmount > 0 ? `Proceed To Pay ₹${numericAmount}` : 'Proceed To Pay'}
+        </Text>
+      </TouchableOpacity>
+
+      <View style={styles.upiRow}>
+        <TouchableOpacity style={styles.upiChip} onPress={() => launchUpiApp('GPAY')}>
+          <Text style={styles.upiChipText}>Google Pay</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.upiChip} onPress={() => launchUpiApp('PHONEPE')}>
+          <Text style={styles.upiChipText}>PhonePe</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.upiChip} onPress={() => launchUpiApp('PAYTM')}>
+          <Text style={styles.upiChipText}>Paytm</Text>
+        </TouchableOpacity>
+      </View>
+
+      <Text style={styles.ptsNote}>
+        Available community rewards: {bonusPoints} bonus pts
+      </Text>
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 },
-  pageHeader: { fontSize: 27, fontWeight: '800', color: COLORS.text, letterSpacing: -0.3 },
-  scanToggleBtn: { backgroundColor: COLORS.navy, paddingHorizontal: 18, paddingVertical: 10, borderRadius: 99 },
-  scanToggleText: { color: '#FFFFFF', fontWeight: '700', fontSize: 13.5 },
-  cameraContainer: { borderRadius: 22, overflow: 'hidden', backgroundColor: COLORS.navy, marginBottom: 14 },
-  cameraView: { width: '100%', height: 240 },
-  cameraOverlayText: { color: '#FFFFFF', textAlign: 'center', paddingVertical: 10, fontSize: 12, fontWeight: '700' },
-  qrDisplayCard: {
-    backgroundColor: COLORS.white,
+  fullScanWrap: {
+    height: 520,
     borderRadius: 22,
-    padding: 18,
-    borderWidth: 1,
-    borderColor: COLORS.border,
+    overflow: 'hidden',
+    backgroundColor: '#042C1F',
+    position: 'relative',
+  },
+  fullCamera: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+  },
+  scanOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(4,44,31,0.28)',
     alignItems: 'center',
-    marginBottom: 14,
-    shadowColor: COLORS.navy,
-    shadowOpacity: 0.05,
-    shadowRadius: 10,
-    elevation: 2,
+    justifyContent: 'center',
+    paddingBottom: 60,
   },
-  qrHeaderTitle: { fontSize: 14.5, fontWeight: '700', color: COLORS.muted, marginBottom: 8 },
-  qrPayeeLabel: { fontSize: 16, fontWeight: '800', color: COLORS.text, marginTop: 10, textAlign: 'center' },
-  qrUpiLabel: { fontSize: 13.5, color: COLORS.accent, fontWeight: '700', marginTop: 2 },
-  whiteCard: {
-    backgroundColor: COLORS.white,
+  scanHeading: {
+    color: '#FFFFFF',
+    fontSize: 19,
+    fontWeight: '700',
+    fontFamily: FONTS.heading,
+    marginBottom: 20,
+  },
+  scanFrame: {
+    width: 232,
+    height: 232,
     borderRadius: 22,
-    padding: 18,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    marginBottom: 14,
-    shadowColor: COLORS.navy,
-    shadowOpacity: 0.05,
-    shadowRadius: 10,
-    elevation: 2,
+    borderWidth: 3.5,
+    borderColor: COLORS.gold,
+    overflow: 'hidden',
   },
-  label: { fontSize: 12.5, fontWeight: '600', color: COLORS.muted, marginBottom: 6, marginTop: 4 },
-  input: {
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 14,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 15,
-    backgroundColor: COLORS.inputBg,
-    color: COLORS.text,
-    marginBottom: 10,
-    fontWeight: '500',
+  laser: {
+    width: '100%',
+    height: 3,
+    backgroundColor: '#FACC15',
+    shadowColor: '#FACC15',
+    shadowOpacity: 0.95,
+    shadowRadius: 8,
   },
-  amountInput: { fontSize: 22, fontWeight: '800', paddingVertical: 11 },
-  pointsToggle: {
+  scanHint: {
+    color: '#FFF9F0',
+    fontSize: 13,
+    fontWeight: '600',
+    fontFamily: FONTS.body,
+    marginTop: 18,
+  },
+  scanBottomControls: {
+    position: 'absolute',
+    bottom: 20,
+    left: 20,
+    right: 20,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: COLORS.amberBg,
+    justifyContent: 'space-between',
+  },
+  torchBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: 'rgba(0,0,0,0.52)',
+    borderRadius: RADIUS.pill,
+    paddingHorizontal: 18,
+    minHeight: 46,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.35)',
+  },
+  torchBtnOn: {
+    borderColor: '#FACC15',
+    backgroundColor: 'rgba(11,110,79,0.75)',
+  },
+  torchLabel: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '700',
+    fontFamily: FONTS.body,
+  },
+  enterUpiPill: {
+    backgroundColor: COLORS.white,
+    borderRadius: RADIUS.pill,
+    paddingHorizontal: 18,
+    minHeight: 46,
+    justifyContent: 'center',
+  },
+  enterUpiText: {
+    color: COLORS.primaryDark,
+    fontSize: 14,
+    fontWeight: '700',
+    fontFamily: FONTS.body,
+  },
+  permCard: {
+    backgroundColor: COLORS.white,
+    borderRadius: 20,
+    padding: 24,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    ...SHADOWS.card,
+  },
+  permTitle: { fontSize: 20, fontWeight: '700', color: COLORS.text, fontFamily: FONTS.heading },
+  permSub: { fontSize: 14, color: COLORS.muted, textAlign: 'center', marginTop: 8, fontFamily: FONTS.body },
+  permBtn: {
+    backgroundColor: COLORS.primary,
+    borderRadius: RADIUS.pill,
+    paddingHorizontal: 24,
+    minHeight: 48,
+    justifyContent: 'center',
+    marginTop: 18,
+  },
+  permBtnText: { color: '#FFFFFF', fontWeight: '700', fontSize: 15, fontFamily: FONTS.heading },
+  manualLinkBtn: { marginTop: 14, padding: 8 },
+  manualLinkText: { color: COLORS.primary, fontWeight: '700', fontSize: 14, fontFamily: FONTS.body },
+
+  payCard: {
+    backgroundColor: COLORS.white,
+    borderRadius: 20,
+    padding: 18,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    ...SHADOWS.card,
+  },
+  payHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 },
+  payTitle: { fontSize: 20, fontWeight: '700', color: COLORS.text, fontFamily: FONTS.heading },
+  rescanPill: { backgroundColor: COLORS.primaryLight, borderRadius: RADIUS.pill, paddingHorizontal: 14, minHeight: 38, justifyContent: 'center' },
+  rescanText: { color: COLORS.primary, fontWeight: '700', fontSize: 13, fontFamily: FONTS.body },
+  payeeInput: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: COLORS.text,
+    fontFamily: FONTS.heading,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+    paddingVertical: 8,
+    marginBottom: 8,
+  },
+  upiInput: {
+    fontSize: 14,
+    color: COLORS.muted,
+    fontFamily: FONTS.body,
+    paddingVertical: 6,
+    marginBottom: 14,
+  },
+  amountBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1.5,
+    borderColor: COLORS.primary,
     borderRadius: 14,
     paddingHorizontal: 14,
-    paddingVertical: 12,
-    marginTop: 4,
+    minHeight: 56,
+    backgroundColor: COLORS.inputBg,
     marginBottom: 12,
   },
-  pointsToggleText: { fontWeight: '700', fontSize: 14.5, color: COLORS.text, flex: 1 },
-  discountBadge: { backgroundColor: COLORS.successBg, paddingHorizontal: 12, paddingVertical: 5, borderRadius: 99 },
-  discountBadgeText: { color: COLORS.success, fontWeight: '700', fontSize: 12.5 },
-  successMsg: {
-    backgroundColor: COLORS.successBg,
-    color: COLORS.success,
-    fontWeight: '700',
-    fontSize: 12.5,
-    padding: 11,
+  rupee: { fontSize: 22, fontWeight: '700', color: COLORS.text, marginRight: 8, fontFamily: FONTS.heading },
+  amountInput: { flex: 1, fontSize: 22, fontWeight: '700', color: COLORS.text, fontFamily: FONTS.heading },
+  noteInput: {
+    borderWidth: 1,
+    borderColor: COLORS.border,
     borderRadius: 12,
-    marginBottom: 10,
+    paddingHorizontal: 14,
+    minHeight: 46,
+    fontSize: 14.5,
+    color: COLORS.text,
+    backgroundColor: COLORS.inputBg,
+    marginBottom: 12,
+    fontFamily: FONTS.body,
   },
-  upiLaunchLabel: { fontSize: 12.5, fontWeight: '600', color: COLORS.muted, marginBottom: 8 },
-  upiAppsRow: { flexDirection: 'row', gap: 10, marginBottom: 14 },
+  statusMsg: {
+    backgroundColor: COLORS.successBg,
+    color: COLORS.primaryDark,
+    fontWeight: '600',
+    fontSize: 13,
+    padding: 10,
+    borderRadius: 10,
+    marginBottom: 12,
+    fontFamily: FONTS.body,
+  },
+  proceedBtn: {
+    backgroundColor: COLORS.primary,
+    borderRadius: 14,
+    minHeight: 50,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...SHADOWS.soft,
+  },
+  proceedBtnDisabled: { backgroundColor: '#E5E7EB', shadowOpacity: 0, elevation: 0 },
+  proceedText: { color: '#FFFFFF', fontWeight: '700', fontSize: 16, fontFamily: FONTS.heading },
+  upiRow: { flexDirection: 'row', gap: 8, marginTop: 12 },
   upiChip: {
     flex: 1,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 14,
-    paddingVertical: 12,
-    paddingHorizontal: 6,
+    borderColor: COLORS.primaryBorder,
+    borderRadius: 12,
+    minHeight: 42,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: COLORS.inputBg,
+    backgroundColor: COLORS.primaryLight,
   },
-  upiChipText: { fontSize: 13, fontWeight: '700', color: COLORS.text, textAlign: 'center', lineHeight: 17 },
-  actionRow: { flexDirection: 'row', gap: 10 },
-  primaryBtn: { backgroundColor: COLORS.navy, borderRadius: 14, paddingVertical: 15, alignItems: 'center', justifyContent: 'center' },
-  primaryBtnText: { color: '#FFFFFF', fontWeight: '800', fontSize: 15 },
-  shareBtn: { backgroundColor: COLORS.primaryLight, borderRadius: 14, paddingHorizontal: 22, alignItems: 'center', justifyContent: 'center' },
-  shareBtnText: { color: COLORS.navy, fontWeight: '800', fontSize: 14.5 },
-  sectionTitle: { fontSize: 18, fontWeight: '800', color: COLORS.text, marginTop: 6, marginBottom: 10 },
-  txnCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: COLORS.white,
-    borderRadius: 18,
-    padding: 15,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    marginBottom: 10,
-  },
-  txnTitle: { fontSize: 14.5, fontWeight: '700', color: COLORS.text },
-  txnMeta: { fontSize: 12, color: COLORS.muted, marginTop: 2 },
-  txnAmount: { fontWeight: '800', fontSize: 16, color: COLORS.success },
+  upiChipText: { fontSize: 12.5, fontWeight: '700', color: COLORS.primaryDark, fontFamily: FONTS.body },
+  ptsNote: { fontSize: 12, color: COLORS.muted, textAlign: 'center', marginTop: 12, fontFamily: FONTS.body },
 });

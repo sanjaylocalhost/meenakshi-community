@@ -29,8 +29,25 @@ import {
   ServiceSvgIcon,
 } from '../../shared/components/AppIcons';
 import { TabKey } from '../../shared/components/AnimatedTabBar';
+import {
+  AvatarStack,
+  FestivePressable,
+  LotusHeaderPattern,
+  LotusSpinner,
+  MiniConfettiBurst,
+  ShimmerBox,
+  SlideUpCard,
+} from '../../shared/components/FestiveUi';
 import { QrCodeSvg } from '../../shared/components/QrCodeSvg';
-import { COLORS } from '../../shared/theme';
+import {
+  COLORS,
+  FESTIVAL_THEMES,
+  FONTS,
+  FestivalKey,
+  RADIUS,
+  SHADOWS,
+  SPACING,
+} from '../../shared/theme';
 import {
   BuySellListing,
   LocalProvider,
@@ -39,11 +56,19 @@ import {
   ServiceSlug,
 } from '../../shared/types';
 import {
+  ATTENDING_AVATARS,
+  COMMUNITY_WISHES,
   DEFAULT_ADS,
+  HOME_ANNOUNCEMENTS,
   KNOWN_LOCALITIES,
   PromoAd,
   QUICK_LOCAL_SEARCH_CHIPS,
+  YEARLY_MONTH_CALENDAR,
 } from './homeData';
+import { FestivalCalendarModal } from './FestivalCalendarModal';
+import { HamburgerDrawerModal } from './HamburgerDrawerModal';
+import { NearbyMapModal } from './NearbyMapModal';
+import { WeeklySpinWheel, WonVoucher } from './WeeklySpinWheel';
 
 interface Props {
   session: MobileUserSession;
@@ -63,7 +88,27 @@ interface Props {
   onOpenRewards: () => void;
   onOpenNotifications: () => void;
   onOpenRegisterMyService: () => void;
+  onOpenSupport?: () => void;
+  onOpenLanguage?: () => void;
+  onWinVoucher?: (voucher: WonVoucher) => void;
+  isRefreshing?: boolean;
+  onTriggerRefresh?: () => void;
 }
+
+function getTimeGreeting(): string {
+  const hour = new Date().getHours();
+  if (hour < 12) return 'Good morning';
+  if (hour < 17) return 'Good afternoon';
+  return 'Good evening';
+}
+
+const FESTIVAL_ORDER: FestivalKey[] = ['PONGAL', 'REPUBLIC_DAY', 'UGADI', 'NAVRATRI', 'DEEPAVALI'];
+
+const SEARCH_PLACEHOLDERS = [
+  'Search carpenter, plumber...',
+  'Search doctor, clinic, lawyer...',
+  'Search gold shop, garage...',
+];
 
 export const HomeScreen: React.FC<Props> = ({
   session,
@@ -83,13 +128,79 @@ export const HomeScreen: React.FC<Props> = ({
   onOpenRewards,
   onOpenNotifications,
   onOpenRegisterMyService,
+  onOpenSupport,
+  onOpenLanguage,
+  onWinVoucher,
+  isRefreshing = false,
+  onTriggerRefresh,
 }) => {
   const { t } = useI18n();
   const [searchQuery, setSearchQuery] = useState('');
   const [localityModalOpen, setLocalityModalOpen] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [calendarOpen, setCalendarOpen] = useState(false);
+  const [selectedMonthIdx, setSelectedMonthIdx] = useState(new Date().getMonth());
   const [customLocalityInput, setCustomLocalityInput] = useState('');
   const [backendProviders, setBackendProviders] = useState<LocalProvider[]>([]);
   const [contactFeedback, setContactFeedback] = useState('');
+
+  // Festive & community warmth state
+  const [festivalKey, setFestivalKey] = useState<FestivalKey>('PONGAL');
+  const [rsvpedFestivals, setRsvpedFestivals] = useState<Record<FestivalKey, boolean>>({
+    PONGAL: false,
+    REPUBLIC_DAY: false,
+    UGADI: false,
+    NAVRATRI: false,
+    DEEPAVALI: false,
+  });
+  const [confettiTick, setConfettiTick] = useState(0);
+  const [wishedIds, setWishedIds] = useState<Record<string, boolean>>({});
+  const [initialLoading, setInitialLoading] = useState(true);
+  const [typedPlaceholder, setTypedPlaceholder] = useState(SEARCH_PLACEHOLDERS[0]);
+
+  // Smooth typewriter cycling through 3 search placeholders
+  useEffect(() => {
+    let phraseIdx = 0;
+    let charIdx = 0;
+    let deleting = false;
+    let timer: ReturnType<typeof setTimeout>;
+
+    const tick = () => {
+      const phrase = SEARCH_PLACEHOLDERS[phraseIdx];
+      if (!deleting) {
+        charIdx += 1;
+        setTypedPlaceholder(phrase.slice(0, charIdx));
+        if (charIdx >= phrase.length) {
+          deleting = true;
+          timer = setTimeout(tick, 1400);
+          return;
+        }
+        timer = setTimeout(tick, 65);
+      } else {
+        charIdx -= 1;
+        setTypedPlaceholder(phrase.slice(0, Math.max(0, charIdx)));
+        if (charIdx <= 0) {
+          deleting = false;
+          phraseIdx = (phraseIdx + 1) % SEARCH_PLACEHOLDERS.length;
+          timer = setTimeout(tick, 280);
+          return;
+        }
+        timer = setTimeout(tick, 32);
+      }
+    };
+
+    timer = setTimeout(tick, 350);
+    return () => clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setInitialLoading(false), 550);
+    return () => clearTimeout(timer);
+  }, []);
+
+  const activeFestival = FESTIVAL_THEMES[festivalKey];
+  const isJoinedFestival = rsvpedFestivals[festivalKey];
+  const attendingCount = 25 + (isJoinedFestival ? 1 : 0);
 
   const queryNorm = normalizeQuery(searchQuery);
   const hasActiveFilter = queryNorm.length > 0 || selectedLocality !== 'All Localities';
@@ -186,7 +297,7 @@ export const HomeScreen: React.FC<Props> = ({
 
   const featuredHomeProducts: Array<{ slug: ServiceSlug; label: string }> = [
     { slug: 'chits', label: 'Chit Funds' },
-    { slug: 'insurance', label: 'Insure' },
+    { slug: 'insurance', label: 'Insurance' },
     { slug: 'loans', label: 'Loans' },
     { slug: 'gold', label: 'Gold' },
   ];
@@ -220,44 +331,80 @@ export const HomeScreen: React.FC<Props> = ({
     }
   };
 
+  const handleJoinFestival = () => {
+    setRsvpedFestivals((prev) => {
+      const nextVal = !prev[festivalKey];
+      if (nextVal) {
+        setConfettiTick((k) => k + 1);
+      }
+      return { ...prev, [festivalKey]: nextVal };
+    });
+  };
+
+  const memberFirstName = (session.fullName || 'Member').trim().split(' ')[0];
+  const timeGreeting = getTimeGreeting();
+
   return (
-    <View>
-      {/* Existing Bright Blue Curved Top Header */}
-      <View style={styles.navyHero}>
-        <View style={styles.heroTopBar}>
-          <View style={styles.heroBrandRow}>
-            <TouchableOpacity style={styles.heroIconBtn} onPress={() => onNavigateTab('Services')}>
-              <MenuHamburgerIcon size={19} color="#FFFFFF" />
-            </TouchableOpacity>
-            <View style={styles.heroLogoTile}>
+    <View style={styles.root}>
+      {/* Emerald Header with Subtle Lotus / Temple-Inspired Pattern ONLY in header */}
+      <View style={styles.emeraldHeader}>
+        <LotusHeaderPattern opacity={0.18} color={COLORS.gold} />
+
+        <View style={styles.headerTopRow}>
+          <View style={styles.brandRow}>
+            <FestivePressable
+              style={styles.headerIconBtn}
+              onPress={() => setDrawerOpen(true)}
+              accessibilityLabel="Open community menu"
+            >
+              <MenuHamburgerIcon size={21} color="#FFFFFF" />
+            </FestivePressable>
+
+            <View style={styles.logoFrame}>
               <Image
                 source={require('../../assests/MC_logo2.png')}
-                style={styles.heroLogoImg}
+                style={styles.logoImg}
                 resizeMode="contain"
               />
             </View>
-            <Text style={styles.heroBrandText} numberOfLines={1}>
-              Meenakshi Community
-            </Text>
+
+            <View style={{ flex: 1 }}>
+              <Text style={styles.brandTitle} numberOfLines={1}>
+                Meenakshi Community
+              </Text>
+              <Text style={styles.brandTagline} numberOfLines={1}>
+                Together in culture & care
+              </Text>
+            </View>
           </View>
 
-          <View style={styles.heroRightActions}>
-            <TouchableOpacity style={styles.heroIconBtn} onPress={onOpenNotifications}>
-              <BellIcon size={18} color="#FFFFFF" />
-              <View style={styles.heroBellDot} />
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.heroIconBtn} onPress={() => onNavigateTab('Profile')}>
-              <ProfileIcon size={19} color="#FFFFFF" />
-            </TouchableOpacity>
+          <View style={styles.headerActions}>
+            {onTriggerRefresh && (
+              <FestivePressable
+                style={styles.headerIconBtn}
+                onPress={onTriggerRefresh}
+                accessibilityLabel="Refresh community feed"
+              >
+                <LotusSpinner size={22} spinning={isRefreshing} color={COLORS.gold} />
+              </FestivePressable>
+            )}
+            <FestivePressable
+              style={styles.headerIconBtn}
+              onPress={onOpenNotifications}
+              accessibilityLabel="Notifications"
+            >
+              <BellIcon size={21} color="#FFFFFF" />
+              <View style={styles.bellDot} />
+            </FestivePressable>
           </View>
         </View>
 
-        {/* White Pill Search Bar for Local Providers, Shops, Services & Anything */}
-        <View style={styles.heroSearchPill}>
+        {/* Warm Search Pill with Typewriter Placeholders */}
+        <View style={styles.searchPill}>
           <SearchIcon size={17} color={COLORS.muted} />
           <TextInput
-            style={styles.heroSearchInput}
-            placeholder={t.searchPlaceholder}
+            style={styles.searchInput}
+            placeholder={typedPlaceholder || 'Search...'}
             placeholderTextColor={COLORS.muted}
             value={searchQuery}
             onChangeText={setSearchQuery}
@@ -265,78 +412,97 @@ export const HomeScreen: React.FC<Props> = ({
           />
           {searchQuery.length > 0 && (
             <TouchableOpacity
-              style={styles.clearXBtn}
+              style={styles.clearBtn}
               onPress={() => setSearchQuery('')}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              accessibilityLabel="Clear search"
             >
-              <Text style={styles.clearXText}>✕</Text>
+              <Text style={styles.clearBtnText}>✕</Text>
             </TouchableOpacity>
           )}
-          <TouchableOpacity
-            style={styles.heroSearchActionPill}
+          <FestivePressable
+            style={styles.scanQuickPill}
             onPress={() => onNavigateTab('Scan & Pay')}
+            accessibilityLabel="Scan QR to pay"
           >
-            <ScanQrIcon size={14} color={COLORS.primary} />
-            <Text style={styles.heroSearchActionText}>Scan QR</Text>
-          </TouchableOpacity>
+            <ScanQrIcon size={17} color={COLORS.primary} />
+            <Text style={styles.scanQuickText}>Scan</Text>
+          </FestivePressable>
         </View>
 
-        {/* Locality Selector Strip inside Blue Header */}
-        <View style={styles.localityBarRow}>
-          <TouchableOpacity
+        {/* Locality Selector & List Shop */}
+        <View style={styles.localityRow}>
+          <FestivePressable
             style={styles.localityPill}
             onPress={() => setLocalityModalOpen(true)}
-            activeOpacity={0.85}
+            accessibilityLabel="Choose your locality"
           >
-            <LocationPinIcon size={14} color="#FFFFFF" />
-            <Text style={styles.localityPillText} numberOfLines={1}>
+            <LocationPinIcon size={16} color={COLORS.gold} />
+            <Text style={styles.localityText} numberOfLines={1}>
               {selectedLocality === 'All Localities' ? t.allLocalities : selectedLocality}
             </Text>
-            <ChevronDownIcon size={14} color="#FFFFFF" />
-          </TouchableOpacity>
+            <ChevronDownIcon size={16} color="#FFFFFF" />
+          </FestivePressable>
 
-          <TouchableOpacity
-            style={styles.registerBizPill}
+          <FestivePressable
+            style={styles.listShopPill}
             onPress={onOpenRegisterMyService}
           >
-            <Text style={styles.registerBizText}>+ List My Shop / Skill</Text>
-          </TouchableOpacity>
+            <Text style={styles.listShopText}>+ List My Shop</Text>
+          </FestivePressable>
         </View>
       </View>
 
-      <View style={styles.homeBody}>
-        {/* Overlapping User Greeting Strip */}
-        <View style={styles.userGreetingStrip}>
+      {/* Pull-to-refresh Lotus Indicator */}
+      {isRefreshing && (
+        <View style={styles.refreshStrip}>
+          <LotusSpinner size={24} spinning color={COLORS.gold} />
+          <Text style={styles.refreshStripText}>Refreshing community updates...</Text>
+        </View>
+      )}
+
+      <View style={styles.body}>
+        {/* Warm Time-Aware Greeting Card */}
+        <SlideUpCard delay={0} style={styles.greetingCard}>
           <TouchableOpacity
-            style={styles.userGreetingLeft}
+            style={styles.greetingLeft}
             onPress={() => onNavigateTab('Profile')}
+            activeOpacity={0.85}
           >
-            <View style={styles.userGreetingAvatar}>
-              <ProfileIcon size={19} color={COLORS.primary} />
+            <View style={styles.greetingAvatar}>
+              <Text style={styles.greetingAvatarText}>
+                {memberFirstName.slice(0, 1).toUpperCase()}
+              </Text>
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.userGreetingSub}>{t.goodAfternoon}</Text>
-              <Text style={styles.userGreetingName} numberOfLines={1}>
-                {session.fullName || 'Member'}
+              <Text style={styles.greetingTitle} numberOfLines={1}>
+                {timeGreeting}, {memberFirstName}
+              </Text>
+              <Text style={styles.greetingSub} numberOfLines={1}>
+                {session.locality ? `${session.locality} · ` : ''}Welcome back to our family
               </Text>
             </View>
           </TouchableOpacity>
 
-          <TouchableOpacity style={styles.payOnlinePill} onPress={() => onNavigateTab('Scan & Pay')}>
-            <Text style={styles.payOnlineText}>{t.scanPay}</Text>
-          </TouchableOpacity>
-        </View>
+          <FestivePressable
+            style={styles.greetingPtsBadge}
+            onPress={onOpenRewards}
+            accessibilityLabel="View bonus points"
+          >
+            <Text style={styles.greetingPtsValue}>{session.bonusPoints}</Text>
+            <Text style={styles.greetingPtsLabel}>pts</Text>
+          </FestivePressable>
+        </SlideUpCard>
 
-        {/* Quick Search Chips: Carpenter, Doctor, Garage, Washing, Lawyer, Insurance, Gold Shop */}
+        {/* Quick Local Search Chips */}
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.quickSearchScroll}
+          contentContainerStyle={styles.chipsScroll}
         >
           {QUICK_LOCAL_SEARCH_CHIPS.map((chip) => {
             const isActive = queryNorm === chip.query;
             return (
-              <TouchableOpacity
+              <FestivePressable
                 key={chip.label}
                 style={[styles.localChip, isActive && styles.localChipActive]}
                 onPress={() => setSearchQuery(isActive ? '' : chip.query)}
@@ -344,7 +510,7 @@ export const HomeScreen: React.FC<Props> = ({
                 <Text style={[styles.localChipText, isActive && styles.localChipTextActive]}>
                   {chip.label}
                 </Text>
-              </TouchableOpacity>
+              </FestivePressable>
             );
           })}
         </ScrollView>
@@ -352,20 +518,24 @@ export const HomeScreen: React.FC<Props> = ({
         {contactFeedback ? (
           <View style={styles.feedbackBanner}>
             <Text style={styles.feedbackText}>{contactFeedback}</Text>
-            <TouchableOpacity onPress={() => setContactFeedback('')}>
+            <TouchableOpacity
+              onPress={() => setContactFeedback('')}
+              style={styles.feedbackClose}
+            >
               <Text style={styles.feedbackDismiss}>✕</Text>
             </TouchableOpacity>
           </View>
         ) : null}
 
-        {/* Live Search Results Panel (shown when searching or locality selected) */}
+        {/* Live Search Results Panel */}
         {hasActiveFilter && (
-          <View style={styles.searchResultsWrap}>
+          <SlideUpCard style={styles.searchResultsCard}>
             <View style={styles.searchResultsHeader}>
               <Text style={styles.searchResultsTitle}>
                 Results {selectedLocality !== 'All Localities' ? `in ${selectedLocality}` : 'near you'}
               </Text>
               <TouchableOpacity
+                style={styles.clearLinkBtn}
                 onPress={() => {
                   setSearchQuery('');
                   onChangeLocality('All Localities');
@@ -375,9 +545,8 @@ export const HomeScreen: React.FC<Props> = ({
               </TouchableOpacity>
             </View>
 
-            {/* 1. Local Providers / Shops / Professionals */}
             {matchedProviders.length > 0 && (
-              <View style={{ marginBottom: 10 }}>
+              <View style={{ marginBottom: 12 }}>
                 <Text style={styles.resultGroupLabel}>
                   Local Professionals & Shops ({matchedProviders.length})
                 </Text>
@@ -401,82 +570,74 @@ export const HomeScreen: React.FC<Props> = ({
                       </View>
                       <Text style={styles.providerOcc}>{prov.occupation}</Text>
                       <Text style={styles.providerLoc}>
-                        📍 {prov.locality}{prov.city ? `, ${prov.city}` : ''}{prov.pincode ? ` - ${prov.pincode}` : ''}
+                        {prov.locality}{prov.city ? `, ${prov.city}` : ''}{prov.pincode ? ` - ${prov.pincode}` : ''}
                       </Text>
-                      {prov.bio ? (
-                        <Text style={styles.providerBio} numberOfLines={2}>
-                          {prov.bio}
-                        </Text>
-                      ) : null}
                     </View>
-                    <TouchableOpacity
+                    <FestivePressable
                       style={styles.callPillBtn}
                       onPress={() => handleContactProvider(prov)}
                     >
-                      <PhoneIcon size={13} color={COLORS.primary} />
+                      <PhoneIcon size={16} color={COLORS.primary} />
                       <Text style={styles.callPillText}>Call</Text>
-                    </TouchableOpacity>
+                    </FestivePressable>
                   </View>
                 ))}
               </View>
             )}
 
-            {/* 2. Matching App Services */}
             {matchedServices.length > 0 && (
-              <View style={{ marginBottom: 10 }}>
+              <View style={{ marginBottom: 12 }}>
                 <Text style={styles.resultGroupLabel}>
                   Platform Services ({matchedServices.length})
                 </Text>
                 {matchedServices.map((svc) => (
-                  <TouchableOpacity
+                  <FestivePressable
                     key={svc.slug}
                     style={styles.miniResultCard}
                     onPress={() => onOpenService(svc)}
                   >
-                    <ServiceSvgIcon slug={svc.slug} size={28} />
+                    <ServiceSvgIcon slug={svc.slug} size={30} />
                     <View style={{ flex: 1 }}>
                       <Text style={styles.miniResultTitle}>{svc.name}</Text>
                       <Text style={styles.miniResultSub} numberOfLines={1}>{svc.shortDesc}</Text>
                     </View>
                     <Text style={styles.miniResultCta}>Open</Text>
-                  </TouchableOpacity>
+                  </FestivePressable>
                 ))}
               </View>
             )}
 
-            {/* 3. Matching Communities */}
             {matchedCommunities.length > 0 && (
-              <View style={{ marginBottom: 10 }}>
+              <View style={{ marginBottom: 12 }}>
                 <Text style={styles.resultGroupLabel}>
                   Communities ({matchedCommunities.length})
                 </Text>
                 {matchedCommunities.map((c) => (
-                  <TouchableOpacity
+                  <FestivePressable
                     key={c.id}
                     style={styles.miniResultCard}
                     onPress={() => onNavigateTab('Communities')}
                   >
-                    <CommunityIcon size={24} active />
+                    <CommunityIcon size={26} active />
                     <View style={{ flex: 1 }}>
                       <Text style={styles.miniResultTitle}>{c.name}</Text>
                       <Text style={styles.miniResultSub}>
-                        📍 {c.locality}, {c.city} · {c.membersCount} members
+                        {c.locality}, {c.city} · {c.membersCount} members
                       </Text>
                     </View>
                     <Text style={styles.miniResultCta}>View</Text>
-                  </TouchableOpacity>
+                  </FestivePressable>
                 ))}
               </View>
             )}
 
-            {/* 4. Matching Buy & Sell */}
             {matchedListings.length > 0 && (
               <View style={{ marginBottom: 6 }}>
                 <Text style={styles.resultGroupLabel}>
                   Community Buy & Sell ({matchedListings.length})
                 </Text>
                 {matchedListings.map((item) => (
-                  <TouchableOpacity
+                  <FestivePressable
                     key={item.id}
                     style={styles.miniResultCard}
                     onPress={() => onNavigateTab('Communities')}
@@ -489,10 +650,10 @@ export const HomeScreen: React.FC<Props> = ({
                     <View style={{ flex: 1 }}>
                       <Text style={styles.miniResultTitle}>{item.title}</Text>
                       <Text style={styles.miniResultSub}>
-                        {item.category} · 📍 {item.locality}
+                        {item.category} · {item.locality}
                       </Text>
                     </View>
-                  </TouchableOpacity>
+                  </FestivePressable>
                 ))}
               </View>
             )}
@@ -504,253 +665,582 @@ export const HomeScreen: React.FC<Props> = ({
                 <View style={styles.emptySearchBox}>
                   <Text style={styles.emptySearchTitle}>No matches found yet</Text>
                   <Text style={styles.emptySearchSub}>
-                    Try another keyword (carpenter, doctor, garage, washing, lawyer, insurance, gold) or switch locality.
+                    Try another keyword or switch your locality above.
                   </Text>
-                  <TouchableOpacity style={styles.emptyAddBtn} onPress={onOpenRegisterMyService}>
-                    <Text style={styles.emptyAddBtnText}>Register a Local Service / Business</Text>
-                  </TouchableOpacity>
+                  <FestivePressable style={styles.emptyAddBtn} onPress={onOpenRegisterMyService}>
+                    <Text style={styles.emptyAddBtnText}>Register a Local Service</Text>
+                  </FestivePressable>
                 </View>
               )}
-          </View>
+          </SlideUpCard>
         )}
 
-        {/* Membership + QR Card */}
-        <View style={styles.floatingMemberCard}>
-          <View style={{ flex: 1, paddingRight: 12 }}>
-            <View style={styles.amberBadge}>
-              <Text style={styles.amberBadgeText}>MeenakshiMember+</Text>
+        {/* Shimmer placeholders briefly on initial load / refresh */}
+        {initialLoading || isRefreshing ? (
+          <View style={styles.shimmerWrap}>
+            <ShimmerBox height={168} borderRadius={RADIUS.card} />
+            <View style={{ flexDirection: 'row', gap: 12 }}>
+              <ShimmerBox height={96} borderRadius={RADIUS.card} style={{ flex: 1 }} />
+              <ShimmerBox height={96} borderRadius={RADIUS.card} style={{ flex: 1 }} />
             </View>
-            <Text style={styles.memberNoText}>
-              {session.hasActiveMembership ? session.membershipNumber : 'FREE TIER'}
-            </Text>
-            <Text style={styles.memberPtsText}>
-              {session.hasActiveMembership ? 'Active' : 'Upgrade ₹2,150'} · {session.bonusPoints} bonus points
-            </Text>
+            <ShimmerBox height={112} borderRadius={RADIUS.card} />
           </View>
+        ) : (
+          <>
+            {/* Festival / Event Banner with Pongal / Navratri / Deepavali Themes */}
+            <SlideUpCard delay={60}>
+              <View style={styles.festivalThemeRow}>
+                {FESTIVAL_ORDER.map((key) => {
+                  const theme = FESTIVAL_THEMES[key];
+                  const active = key === festivalKey;
+                  return (
+                    <FestivePressable
+                      key={key}
+                      style={[
+                        styles.festivalChip,
+                        active && { backgroundColor: theme.bg, borderColor: theme.bg },
+                      ]}
+                      onPress={() => setFestivalKey(key)}
+                      accessibilityLabel={`Preview ${theme.label} theme`}
+                    >
+                      <Text
+                        style={[
+                          styles.festivalChipText,
+                          active && styles.festivalChipTextActive,
+                        ]}
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                      >
+                        {theme.label}
+                      </Text>
+                    </FestivePressable>
+                  );
+                })}
+              </View>
 
-          <TouchableOpacity style={styles.qrColBtn} onPress={onOpenMembershipQr}>
-            <QrCodeSvg value={membershipQrPayload} size={58} color={COLORS.navy} />
-            <Text style={styles.viewQrText}>View QR</Text>
-          </TouchableOpacity>
-        </View>
+              <View style={[styles.festivalBanner, { backgroundColor: activeFestival.bg }]}>
+                <LotusHeaderPattern opacity={0.22} color={COLORS.gold} />
+                <MiniConfettiBurst triggerKey={confettiTick} />
 
-        {/* 4 Rounded-Square Quick Actions */}
-        <View style={styles.quickCard}>
-          <TouchableOpacity style={styles.quickItem} onPress={() => onNavigateTab('Scan & Pay')}>
-            <View style={styles.quickTile}>
-              <ScanQrIcon size={24} color={COLORS.navy} />
-            </View>
-            <Text style={styles.quickLabel}>Scan & pay{'\n'}anyone</Text>
-          </TouchableOpacity>
+                <View style={styles.festivalTopMeta}>
+                  <View style={[styles.festivalBadge, { backgroundColor: activeFestival.badgeBg }]}>
+                    <Text style={[styles.festivalBadgeText, { color: activeFestival.badgeText }]}>
+                      {activeFestival.dateLabel}
+                    </Text>
+                  </View>
+                  <Text style={styles.festivalVenue}>{activeFestival.venue}</Text>
+                </View>
 
-          <TouchableOpacity style={styles.quickItem} onPress={onOpenAddCommunity}>
-            <View style={styles.quickTile}>
-              <CommunityIcon size={25} active />
-            </View>
-            <Text style={styles.quickLabel}>Add{'\n'}community</Text>
-          </TouchableOpacity>
+                <Text style={styles.festivalGreeting}>{activeFestival.greeting}</Text>
+                <Text style={styles.festivalTitle}>{activeFestival.title}</Text>
+                <Text style={styles.festivalSubtitle}>{activeFestival.subtitle}</Text>
 
-          <TouchableOpacity style={styles.quickItem} onPress={onOpenKyc}>
-            <View style={styles.quickTile}>
-              <CardIdIcon size={24} />
-            </View>
-            <Text style={styles.quickLabel}>{t.updateKyc}</Text>
-          </TouchableOpacity>
+                <View style={styles.festivalFooter}>
+                  <View style={{ flex: 1 }}>
+                    <AvatarStack
+                      avatars={ATTENDING_AVATARS}
+                      label={`${attendingCount} attending`}
+                      lightText
+                    />
+                  </View>
 
-          <TouchableOpacity style={styles.quickItem} onPress={onOpenRewards}>
-            <View style={styles.quickTile}>
-              <GridTilesIcon size={22} />
-            </View>
-            <Text style={styles.quickLabel}>{t.rewards}</Text>
-          </TouchableOpacity>
-        </View>
+                  <FestivePressable
+                    style={[
+                      styles.imComingBtn,
+                      isJoinedFestival && styles.imComingBtnJoined,
+                    ]}
+                    onPress={handleJoinFestival}
+                    accessibilityLabel={isJoinedFestival ? 'You are attending' : "Join event"}
+                  >
+                    <Text
+                      style={[
+                        styles.imComingText,
+                        isJoinedFestival && styles.imComingTextJoined,
+                      ]}
+                    >
+                      {isJoinedFestival ? "Going ✓" : activeFestival.ctaLabel}
+                    </Text>
+                  </FestivePressable>
+                </View>
+              </View>
+            </SlideUpCard>
 
-        {/* Announcement Card */}
-        <TouchableOpacity style={styles.announcementCard} onPress={onOpenEvents} activeOpacity={0.9}>
-          <View style={styles.announcementBadge}>
-            <Text style={styles.announcementBadgeText}>Announcement</Text>
-          </View>
-          <Text style={styles.announcementTitle}>Annual community meet, 21 Dec</Text>
-          <Text style={styles.announcementSub}>Tap Communities to RSVP.</Text>
-        </TouchableOpacity>
+            {/* Quick Action Icons (Large 48px+ tap targets) */}
+            <SlideUpCard delay={120}>
+              <Text style={styles.sectionTitle}>Quick Actions</Text>
+              <View style={styles.quickGrid}>
+                <FestivePressable
+                  style={styles.quickCard}
+                  onPress={() => onNavigateTab('Scan & Pay')}
+                >
+                  <View style={styles.quickIconTile}>
+                    <ScanQrIcon size={26} color={COLORS.primary} />
+                  </View>
+                  <Text style={styles.quickLabel}>Scan & Pay</Text>
+                </FestivePressable>
 
-        {/* Navy Partner Offer Banner with Gold CTA */}
-        <TouchableOpacity
-          style={styles.partnerBanner}
-          activeOpacity={0.92}
-          onPress={() => handleAdPress(heroOffer)}
-        >
-          <View style={{ flex: 1, paddingRight: 12 }}>
-            <View style={styles.amberBadge}>
-              <Text style={styles.amberBadgeText}>{heroOffer.tag}</Text>
-            </View>
-            <Text style={styles.partnerTitle}>{heroOffer.title}</Text>
-            <Text style={styles.partnerSub}>{heroOffer.subtitle}</Text>
-          </View>
-          <TouchableOpacity style={styles.goldApplyBtn} onPress={() => handleAdPress(heroOffer)}>
-            <Text style={styles.goldApplyText}>{heroOffer.cta || 'Apply'}</Text>
-          </TouchableOpacity>
-        </TouchableOpacity>
+                <FestivePressable
+                  style={styles.quickCard}
+                  onPress={onOpenAddCommunity}
+                >
+                  <View style={[styles.quickIconTile, { backgroundColor: COLORS.amberBg }]}>
+                    <CommunityIcon size={26} active />
+                  </View>
+                  <Text style={styles.quickLabel}>Add Group</Text>
+                </FestivePressable>
 
-        {/* Products & Services 4-Tile Row */}
-        <View style={styles.sectionHeaderRow}>
-          <Text style={styles.sectionTitle}>{t.productsServices}</Text>
-          <TouchableOpacity onPress={() => onNavigateTab('Services')}>
-            <Text style={styles.sectionLink}>{t.seeAll}</Text>
-          </TouchableOpacity>
-        </View>
+                <FestivePressable
+                  style={styles.quickCard}
+                  onPress={onOpenKyc}
+                >
+                  <View style={[styles.quickIconTile, { backgroundColor: COLORS.maroonBg }]}>
+                    <CardIdIcon size={26} />
+                  </View>
+                  <Text style={styles.quickLabel}>Update KYC</Text>
+                </FestivePressable>
 
-        <View style={styles.homeProdGrid}>
-          {featuredHomeProducts.map((item) => {
-            const svc = services.find((s) => s.slug === item.slug);
-            return (
-              <TouchableOpacity
-                key={item.slug}
-                style={styles.homeProdTile}
-                onPress={() => svc && onOpenService(svc)}
+                <FestivePressable
+                  style={styles.quickCard}
+                  onPress={onOpenRewards}
+                >
+                  <View style={styles.quickIconTile}>
+                    <GridTilesIcon size={24} />
+                  </View>
+                  <Text style={styles.quickLabel}>Rewards</Text>
+                </FestivePressable>
+              </View>
+            </SlideUpCard>
+
+            {/* Birthday & Anniversary Wishes */}
+            <SlideUpCard delay={170}>
+              <View style={styles.sectionHeaderRow}>
+                <Text style={styles.sectionTitle}>Celebrations Today</Text>
+                <TouchableOpacity
+                  style={styles.sectionLinkBtn}
+                  onPress={onOpenEvents}
+                >
+                  <Text style={styles.sectionLink}>See Events</Text>
+                </TouchableOpacity>
+              </View>
+
+              <View style={styles.wishList}>
+                {COMMUNITY_WISHES.map((wish) => {
+                  const wished = Boolean(wishedIds[wish.id]);
+                  const isBday = wish.type === 'BIRTHDAY';
+                  return (
+                    <View
+                      key={wish.id}
+                      style={[
+                        styles.wishCard,
+                        { borderLeftColor: isBday ? COLORS.maroon : COLORS.gold },
+                      ]}
+                    >
+                      <View style={[styles.wishAvatar, { backgroundColor: wish.avatarBg }]}>
+                        <Text style={styles.wishAvatarText}>{wish.initials}</Text>
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <View
+                          style={[
+                            styles.wishTag,
+                            { backgroundColor: isBday ? COLORS.maroonBg : COLORS.amberBg },
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.wishTagText,
+                              { color: isBday ? COLORS.maroon : COLORS.amberText },
+                            ]}
+                          >
+                            {wish.tag}
+                          </Text>
+                        </View>
+                        <Text style={styles.wishName}>{wish.names}</Text>
+                        <Text style={styles.wishMsg}>{wish.message}</Text>
+                      </View>
+
+                      <FestivePressable
+                        style={[styles.wishBtn, wished && styles.wishBtnDone]}
+                        onPress={() =>
+                          setWishedIds((prev) => ({ ...prev, [wish.id]: true }))
+                        }
+                      >
+                        <Text style={[styles.wishBtnText, wished && styles.wishBtnTextDone]}>
+                          {wished ? 'Sent ✓' : 'Wish'}
+                        </Text>
+                      </FestivePressable>
+                    </View>
+                  );
+                })}
+              </View>
+            </SlideUpCard>
+
+            {/* Weekly Offers: Spin & Win Vouchers */}
+            <SlideUpCard delay={200}>
+              <WeeklySpinWheel onWinVoucher={onWinVoucher} />
+            </SlideUpCard>
+
+            {/* 2027 Festival Calendar & Refer a Friend / Coupon Cards */}
+            <SlideUpCard delay={215}>
+              <View style={styles.dualRow}>
+                <FestivePressable
+                  style={[styles.dualCard, { borderLeftColor: COLORS.maroon }]}
+                  onPress={() => setCalendarOpen(true)}
+                >
+                  <View style={[styles.dualBadge, { backgroundColor: COLORS.maroonBg }]}>
+                    <Text style={[styles.dualBadgeText, { color: COLORS.maroon }]}>2027</Text>
+                  </View>
+                  <Text style={styles.dualTitle}>Festival Calendar</Text>
+                  <Text style={styles.dualSub}>Pongal, Ugadi, Navratri & Deepavali</Text>
+                </FestivePressable>
+
+                <FestivePressable
+                  style={[styles.dualCard, { borderLeftColor: COLORS.gold }]}
+                  onPress={onOpenRewards}
+                >
+                  <View style={[styles.dualBadge, { backgroundColor: COLORS.amberBg }]}>
+                    <Text style={[styles.dualBadgeText, { color: COLORS.amberText }]}>+250 pts</Text>
+                  </View>
+                  <Text style={styles.dualTitle}>Refer & Coupons</Text>
+                  <Text style={styles.dualSub}>Invite friends & unlock vouchers</Text>
+                </FestivePressable>
+              </View>
+            </SlideUpCard>
+
+            {/* 2027 Month-by-Month Calendar Strip */}
+            <SlideUpCard delay={225}>
+              <View style={styles.sectionHeaderRow}>
+                <Text style={styles.sectionTitle}>2027 Monthly Calendar</Text>
+                <TouchableOpacity
+                  style={styles.sectionLinkBtn}
+                  onPress={() => setCalendarOpen(true)}
+                >
+                  <Text style={styles.sectionLink}>Full Year</Text>
+                </TouchableOpacity>
+              </View>
+
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={{ gap: 7, paddingBottom: 10 }}
               >
-                <ServiceSvgIcon slug={item.slug} size={34} />
-                <Text style={styles.homeProdLabel} numberOfLines={1}>
-                  {item.label}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-      </View>
-
-      {/* Locality Picker Modal */}
-      <Modal visible={localityModalOpen} animationType="slide" transparent>
-        <View style={styles.modalBackdrop}>
-          <View style={styles.modalSheet}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Select Your Locality</Text>
-              <TouchableOpacity onPress={() => setLocalityModalOpen(false)} style={styles.modalCloseBtn}>
-                <Text style={{ fontWeight: '800', color: COLORS.text }}>✕</Text>
-              </TouchableOpacity>
-            </View>
-
-            <View style={styles.customLocRow}>
-              <TextInput
-                style={styles.customLocInput}
-                placeholder="Type locality or pincode (e.g. 560011)"
-                placeholderTextColor={COLORS.muted}
-                value={customLocalityInput}
-                onChangeText={setCustomLocalityInput}
-              />
-              <TouchableOpacity
-                style={styles.customLocApply}
-                onPress={() => {
-                  if (customLocalityInput.trim()) {
-                    onChangeLocality(customLocalityInput.trim());
-                    setCustomLocalityInput('');
-                    setLocalityModalOpen(false);
-                  }
-                }}
-              >
-                <Text style={styles.customLocApplyText}>Apply</Text>
-              </TouchableOpacity>
-            </View>
-
-            <ScrollView style={{ maxHeight: 280 }}>
-              <View style={styles.locChipGrid}>
-                {KNOWN_LOCALITIES.map((loc) => {
-                  const active = selectedLocality === loc;
+                {YEARLY_MONTH_CALENDAR.map((item, idx) => {
+                  const active = idx === selectedMonthIdx;
                   return (
                     <TouchableOpacity
-                      key={loc}
-                      style={[styles.locOption, active && styles.locOptionActive]}
-                      onPress={() => {
-                        onChangeLocality(loc);
-                        setLocalityModalOpen(false);
-                      }}
+                      key={item.month}
+                      style={[styles.monthChip, active && styles.monthChipActive]}
+                      onPress={() => setSelectedMonthIdx(idx)}
                     >
-                      <Text style={[styles.locOptionText, active && styles.locOptionTextActive]}>
-                        {loc}
+                      <Text style={[styles.monthChipText, active && styles.monthChipTextActive]}>
+                        {item.month}
                       </Text>
                     </TouchableOpacity>
                   );
                 })}
+              </ScrollView>
+
+              <View style={{ gap: 8 }}>
+                {YEARLY_MONTH_CALENDAR[selectedMonthIdx].events.map((ev) => {
+                  const barColor =
+                    ev.tone === 'maroon' ? COLORS.maroon : ev.tone === 'gold' ? COLORS.gold : COLORS.primary;
+                  return (
+                    <View key={ev.title} style={[styles.monthEventCard, { borderLeftColor: barColor }]}>
+                      <View style={[styles.monthDayBox, { backgroundColor: barColor }]}>
+                        <Text style={styles.monthDayMonth}>{YEARLY_MONTH_CALENDAR[selectedMonthIdx].month}</Text>
+                        <Text style={styles.monthDayNum}>{ev.day}</Text>
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.monthEventTitle}>{ev.title}</Text>
+                        <Text style={styles.monthEventVenue}>{ev.venue}</Text>
+                      </View>
+                    </View>
+                  );
+                })}
               </View>
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
+            </SlideUpCard>
+
+            {/* Latest Announcements */}
+            <SlideUpCard delay={220}>
+              <View style={styles.sectionHeaderRow}>
+                <Text style={styles.sectionTitle}>Latest Announcements</Text>
+                <TouchableOpacity
+                  style={styles.sectionLinkBtn}
+                  onPress={onOpenEvents}
+                >
+                  <Text style={styles.sectionLink}>{t.seeAll}</Text>
+                </TouchableOpacity>
+              </View>
+
+              <View style={{ gap: 10 }}>
+                {HOME_ANNOUNCEMENTS.map((ann) => {
+                  const isMaroon = ann.tone === 'maroon';
+                  return (
+                    <FestivePressable
+                      key={ann.id}
+                      style={[
+                        styles.announcementCard,
+                        { borderLeftColor: isMaroon ? COLORS.maroon : COLORS.primary },
+                      ]}
+                      onPress={onOpenEvents}
+                    >
+                      <View
+                        style={[
+                          styles.annBadge,
+                          { backgroundColor: isMaroon ? COLORS.maroonBg : COLORS.primaryLight },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.annBadgeText,
+                            { color: isMaroon ? COLORS.maroon : COLORS.primary },
+                          ]}
+                        >
+                          {ann.badge}
+                        </Text>
+                      </View>
+                      <Text style={styles.annTitle}>{ann.title}</Text>
+                      <Text style={styles.annMeta}>{ann.meta}</Text>
+                    </FestivePressable>
+                  );
+                })}
+              </View>
+            </SlideUpCard>
+
+            {/* Digital Membership & QR Card */}
+            <SlideUpCard delay={260} style={styles.memberCard}>
+              <View style={{ flex: 1, paddingRight: 12 }}>
+                <View style={styles.goldBadge}>
+                  <Text style={styles.goldBadgeText}>Meenakshi Member+</Text>
+                </View>
+                <Text style={styles.memberNoText}>
+                  {session.hasActiveMembership ? session.membershipNumber : 'FREE TIER'}
+                </Text>
+                <Text style={styles.memberSubText}>
+                  {session.hasActiveMembership ? 'Active membership' : 'Upgrade ₹2,150/yr'}
+                </Text>
+                <Text style={styles.memberPtsText}>
+                  {session.bonusPoints} bonus points available
+                </Text>
+              </View>
+
+              <FestivePressable style={styles.qrBtn} onPress={onOpenMembershipQr}>
+                <QrCodeSvg value={membershipQrPayload} size={64} color={COLORS.primaryDark} />
+                <Text style={styles.viewQrText}>View QR</Text>
+              </FestivePressable>
+            </SlideUpCard>
+
+            {/* Partner Offer Banner */}
+            <SlideUpCard delay={290}>
+              <FestivePressable
+                style={styles.partnerBanner}
+                onPress={() => handleAdPress(heroOffer)}
+              >
+                <View style={{ flex: 1, paddingRight: 12 }}>
+                  <View style={styles.goldBadge}>
+                    <Text style={styles.goldBadgeText}>{heroOffer.tag}</Text>
+                  </View>
+                  <Text style={styles.partnerTitle}>{heroOffer.title}</Text>
+                  <Text style={styles.partnerSub}>{heroOffer.subtitle}</Text>
+                </View>
+                <View style={styles.goldCtaBtn}>
+                  <Text style={styles.goldCtaText}>{heroOffer.cta || 'Apply'}</Text>
+                </View>
+              </FestivePressable>
+            </SlideUpCard>
+
+            {/* Community Services */}
+            <SlideUpCard delay={310}>
+              <View style={styles.sectionHeaderRow}>
+                <Text style={styles.sectionTitle}>{t.productsServices}</Text>
+                <TouchableOpacity
+                  style={styles.sectionLinkBtn}
+                  onPress={() => onNavigateTab('Services')}
+                >
+                  <Text style={styles.sectionLink}>{t.seeAll}</Text>
+                </TouchableOpacity>
+              </View>
+
+              <View style={styles.servicesGrid}>
+                {featuredHomeProducts.map((item) => {
+                  const svc = services.find((s) => s.slug === item.slug);
+                  return (
+                    <FestivePressable
+                      key={item.slug}
+                      style={styles.serviceTile}
+                      onPress={() => svc && onOpenService(svc)}
+                    >
+                      <ServiceSvgIcon slug={item.slug} size={32} />
+                      <Text
+                        style={styles.serviceLabel}
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                      >
+                        {item.label}
+                      </Text>
+                    </FestivePressable>
+                  );
+                })}
+              </View>
+            </SlideUpCard>
+          </>
+        )}
+      </View>
+
+      {/* Interactive Nearby Community Map & Locality Picker Modal */}
+      <NearbyMapModal
+        visible={localityModalOpen}
+        selectedLocality={selectedLocality}
+        providers={mergedProviders}
+        onClose={() => setLocalityModalOpen(false)}
+        onSelectLocality={onChangeLocality}
+        onFeedback={setContactFeedback}
+      />
+
+      {/* Hamburger Categorized Drawer Menu */}
+      <HamburgerDrawerModal
+        visible={drawerOpen}
+        session={session}
+        onClose={() => setDrawerOpen(false)}
+        onUpdateKyc={onOpenKyc}
+        onTransactions={() => onNavigateTab('Scan & Pay')}
+        onMembership={onOpenMembershipQr}
+        onCommunityInfo={() => onNavigateTab('Communities')}
+        onCreateCommunity={onOpenAddCommunity}
+        onFestivalCalendar={() => setCalendarOpen(true)}
+        onReferRewards={onOpenRewards}
+        onSupport={() => (onOpenSupport ? onOpenSupport() : onNavigateTab('Profile'))}
+        onLanguage={() => (onOpenLanguage ? onOpenLanguage() : onNavigateTab('Profile'))}
+      />
+
+      {/* 2027 Festival Calendar Modal */}
+      <FestivalCalendarModal
+        visible={calendarOpen}
+        onClose={() => setCalendarOpen(false)}
+      />
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  navyHero: {
-    backgroundColor: COLORS.primary,
-    paddingHorizontal: 16,
-    paddingTop: 14,
-    paddingBottom: 30,
-    borderBottomLeftRadius: 26,
-    borderBottomRightRadius: 26,
+  root: {
+    backgroundColor: COLORS.canvas,
   },
-  heroTopBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  heroBrandRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 },
-  heroIconBtn: {
+  emeraldHeader: {
+    backgroundColor: COLORS.primary,
+    paddingHorizontal: 14,
+    paddingTop: 12,
+    paddingBottom: 28,
+    borderBottomLeftRadius: 22,
+    borderBottomRightRadius: 22,
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  headerTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  brandRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flex: 1,
+  },
+  headerIconBtn: {
     width: 38,
     height: 38,
-    borderRadius: 999,
-    backgroundColor: 'rgba(255,255,255,0.18)',
+    borderRadius: RADIUS.pill,
+    backgroundColor: 'rgba(255,255,255,0.16)',
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
   },
-  heroBellDot: {
+  bellDot: {
     position: 'absolute',
     top: 8,
-    right: 9,
-    width: 7,
-    height: 7,
+    right: 8,
+    width: 8,
+    height: 8,
     borderRadius: 99,
     backgroundColor: COLORS.gold,
+    borderWidth: 1.5,
+    borderColor: COLORS.primary,
   },
-  heroRightActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  heroLogoTile: {
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  logoFrame: {
     width: 38,
     height: 38,
     borderRadius: 11,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: COLORS.white,
     alignItems: 'center',
     justifyContent: 'center',
-    padding: 3,
+    padding: 2,
     overflow: 'hidden',
+    borderWidth: 1.5,
+    borderColor: COLORS.gold,
   },
-  heroLogoImg: { width: '100%', height: '100%' },
-  heroBrandText: { color: '#FFFFFF', fontSize: 16.5, fontWeight: '800', letterSpacing: -0.2, flexShrink: 1 },
-  heroSearchPill: {
+  logoImg: { width: '100%', height: '100%' },
+  brandTitle: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: '700',
+    fontFamily: FONTS.heading,
+    letterSpacing: -0.2,
+  },
+  brandTagline: {
+    color: 'rgba(255,249,240,0.88)',
+    fontSize: 11,
+    fontFamily: FONTS.body,
+    fontWeight: '500',
+  },
+  searchPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 999,
-    paddingLeft: 14,
-    paddingRight: 6,
-    paddingVertical: 6,
-    marginTop: 14,
-    gap: 8,
-    shadowColor: '#0F172A',
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
-    elevation: 2,
+    backgroundColor: COLORS.white,
+    borderRadius: RADIUS.pill,
+    paddingLeft: 13,
+    paddingRight: 5,
+    minHeight: 44,
+    marginTop: 12,
+    gap: 6,
+    ...SHADOWS.card,
   },
-  heroSearchInput: { flex: 1, fontSize: 13.5, color: COLORS.text, paddingVertical: 5 },
-  clearXBtn: { paddingHorizontal: 6, paddingVertical: 4 },
-  clearXText: { color: COLORS.muted, fontSize: 14, fontWeight: '800' },
-  heroSearchActionPill: {
+  searchInput: {
+    flex: 1,
+    fontSize: 13.5,
+    fontFamily: FONTS.body,
+    color: COLORS.text,
+    paddingVertical: 7,
+  },
+  clearBtn: {
+    minWidth: 30,
+    minHeight: 30,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  clearBtnText: { color: COLORS.muted, fontSize: 14, fontWeight: '700' },
+  scanQuickPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
     backgroundColor: COLORS.primaryLight,
-    borderRadius: 999,
+    borderRadius: RADIUS.pill,
     paddingHorizontal: 11,
-    paddingVertical: 7,
+    minHeight: 34,
+    justifyContent: 'center',
   },
-  heroSearchActionText: { color: COLORS.primary, fontSize: 12, fontWeight: '800' },
-  localityBarRow: {
+  scanQuickText: {
+    color: COLORS.primary,
+    fontSize: 12.5,
+    fontWeight: '700',
+    fontFamily: FONTS.body,
+  },
+  localityRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -760,28 +1250,60 @@ const styles = StyleSheet.create({
   localityPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    backgroundColor: 'rgba(255,255,255,0.2)',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 999,
-    maxWidth: '56%',
-  },
-  localityPillText: { color: '#FFFFFF', fontSize: 12.5, fontWeight: '700' },
-  registerBizPill: {
+    gap: 5,
     backgroundColor: 'rgba(255,255,255,0.16)',
     paddingHorizontal: 11,
-    paddingVertical: 6,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.3)',
+    minHeight: 36,
+    borderRadius: RADIUS.pill,
+    flexShrink: 1,
   },
-  registerBizText: { color: '#FFFFFF', fontSize: 11.5, fontWeight: '700' },
-  homeBody: { paddingHorizontal: 16 },
-  userGreetingStrip: {
+  localityText: {
+    color: '#FFFFFF',
+    fontSize: 12.5,
+    fontWeight: '600',
+    fontFamily: FONTS.body,
+  },
+  listShopPill: {
+    backgroundColor: 'rgba(255,255,255,0.14)',
+    paddingHorizontal: 11,
+    minHeight: 36,
+    justifyContent: 'center',
+    borderRadius: RADIUS.pill,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.34)',
+  },
+  listShopText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '600',
+    fontFamily: FONTS.body,
+  },
+  refreshStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    paddingVertical: 12,
+    backgroundColor: COLORS.amberBg,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+  },
+  refreshStripText: {
+    color: COLORS.amberText,
+    fontSize: 14,
+    fontWeight: '600',
+    fontFamily: FONTS.body,
+  },
+
+  body: {
+    paddingHorizontal: SPACING.lg,
+    paddingBottom: 24,
+  },
+
+  greetingCard: {
     marginTop: -16,
     backgroundColor: COLORS.white,
-    borderRadius: 18,
+    borderRadius: RADIUS.card,
     paddingHorizontal: 12,
     paddingVertical: 10,
     borderWidth: 1,
@@ -790,46 +1312,93 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 10,
-    shadowColor: COLORS.primary,
-    shadowOpacity: 0.08,
-    shadowRadius: 10,
-    elevation: 3,
+    ...SHADOWS.card,
   },
-  userGreetingLeft: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  userGreetingAvatar: {
+  greetingLeft: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    minHeight: 42,
+  },
+  greetingAvatar: {
     width: 38,
     height: 38,
-    borderRadius: 999,
+    borderRadius: RADIUS.pill,
     backgroundColor: COLORS.primaryLight,
-    borderWidth: 1.5,
-    borderColor: '#93C5FD',
+    borderWidth: 1.8,
+    borderColor: COLORS.gold,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  userGreetingSub: { color: COLORS.muted, fontSize: 11.5, fontWeight: '600' },
-  userGreetingName: { color: COLORS.text, fontSize: 15.5, fontWeight: '800' },
-  payOnlinePill: {
-    backgroundColor: COLORS.primary,
-    borderRadius: 999,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
+  greetingAvatarText: {
+    color: COLORS.primary,
+    fontSize: 16,
+    fontWeight: '700',
+    fontFamily: FONTS.heading,
   },
-  payOnlineText: { color: '#FFFFFF', fontSize: 12.5, fontWeight: '800' },
+  greetingTitle: {
+    color: COLORS.text,
+    fontSize: 15,
+    fontWeight: '700',
+    fontFamily: FONTS.heading,
+  },
+  greetingSub: {
+    color: COLORS.muted,
+    fontSize: 12.5,
+    fontFamily: FONTS.body,
+    marginTop: 1,
+  },
+  greetingPtsBadge: {
+    backgroundColor: COLORS.amberBg,
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    minHeight: 40,
+    minWidth: 50,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#EBD391',
+  },
+  greetingPtsValue: {
+    color: COLORS.amberText,
+    fontSize: 14,
+    fontWeight: '800',
+    fontFamily: FONTS.heading,
+  },
+  greetingPtsLabel: {
+    color: COLORS.amberText,
+    fontSize: 10.5,
+    fontWeight: '700',
+    fontFamily: FONTS.body,
+    marginTop: -2,
+  },
 
-  quickSearchScroll: { gap: 8, paddingTop: 12, paddingBottom: 2 },
+  chipsScroll: {
+    gap: 7,
+    paddingTop: 12,
+    paddingBottom: 2,
+  },
   localChip: {
     backgroundColor: COLORS.white,
     borderWidth: 1,
     borderColor: COLORS.border,
-    borderRadius: 999,
-    paddingHorizontal: 13,
-    paddingVertical: 7,
+    borderRadius: RADIUS.pill,
+    paddingHorizontal: 11,
+    minHeight: 33,
+    justifyContent: 'center',
   },
   localChipActive: {
     backgroundColor: COLORS.primary,
     borderColor: COLORS.primary,
   },
-  localChipText: { fontSize: 12.5, fontWeight: '700', color: COLORS.text },
+  localChipText: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: COLORS.text,
+    fontFamily: FONTS.body,
+  },
   localChipTextActive: { color: '#FFFFFF' },
 
   feedbackBanner: {
@@ -837,229 +1406,635 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     backgroundColor: COLORS.successBg,
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    marginTop: 10,
-  },
-  feedbackText: { color: COLORS.success, fontSize: 12.5, fontWeight: '700', flex: 1 },
-  feedbackDismiss: { color: COLORS.success, fontWeight: '800', fontSize: 14, paddingLeft: 8 },
-
-  searchResultsWrap: {
-    backgroundColor: COLORS.white,
-    borderRadius: 20,
-    padding: 14,
+    borderRadius: RADIUS.card,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
     marginTop: 12,
     borderWidth: 1,
+    borderColor: COLORS.primaryBorder,
+  },
+  feedbackText: { color: COLORS.primaryDark, fontSize: 15, fontWeight: '600', flex: 1, fontFamily: FONTS.body },
+  feedbackClose: { padding: 8 },
+  feedbackDismiss: { color: COLORS.primaryDark, fontWeight: '800', fontSize: 16 },
+
+  shimmerWrap: {
+    gap: 14,
+    marginTop: 16,
+  },
+
+  // Festival Theme Switcher & Banner
+  festivalThemeRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 14,
+    marginBottom: 10,
+  },
+  festivalChip: {
+    flex: 1,
+    minHeight: 36,
+    paddingHorizontal: 8,
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.white,
+    borderWidth: 1,
     borderColor: COLORS.border,
-    shadowColor: COLORS.navy,
-    shadowOpacity: 0.06,
-    shadowRadius: 10,
-    elevation: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  festivalChipText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: COLORS.text,
+    fontFamily: FONTS.body,
+  },
+  festivalChipTextActive: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+  },
+  festivalBanner: {
+    borderRadius: RADIUS.card,
+    padding: 15,
+    overflow: 'hidden',
+    position: 'relative',
+    ...SHADOWS.soft,
+  },
+  festivalTopMeta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    marginBottom: 8,
+  },
+  festivalBadge: {
+    borderRadius: RADIUS.badge,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  festivalBadgeText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    fontFamily: FONTS.body,
+  },
+  festivalVenue: {
+    color: 'rgba(255,249,240,0.92)',
+    fontSize: 12,
+    fontWeight: '600',
+    fontFamily: FONTS.body,
+  },
+  festivalGreeting: {
+    color: '#FCE7A2',
+    fontSize: 12.5,
+    fontWeight: '600',
+    fontFamily: FONTS.body,
+  },
+  festivalTitle: {
+    color: '#FFFFFF',
+    fontSize: 17,
+    fontWeight: '700',
+    fontFamily: FONTS.heading,
+    lineHeight: 23,
+    marginTop: 3,
+  },
+  festivalSubtitle: {
+    color: 'rgba(255,249,240,0.92)',
+    fontSize: 13.5,
+    fontFamily: FONTS.body,
+    lineHeight: 19,
+    marginTop: 5,
+  },
+  festivalFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    marginTop: 12,
+    paddingTop: 11,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255,255,255,0.2)',
+  },
+  imComingBtn: {
+    backgroundColor: COLORS.gold,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    minHeight: 42,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  imComingBtnJoined: {
+    backgroundColor: COLORS.white,
+  },
+  imComingText: {
+    color: COLORS.text,
+    fontSize: 13.5,
+    fontWeight: '700',
+    fontFamily: FONTS.heading,
+  },
+  imComingTextJoined: {
+    color: COLORS.primary,
+  },
+
+  // Sections
+  sectionHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: SPACING.xl,
+    marginBottom: 10,
+  },
+  sectionTitle: {
+    fontSize: 19,
+    fontWeight: '700',
+    color: COLORS.text,
+    fontFamily: FONTS.heading,
+    marginTop: SPACING.xl,
+    marginBottom: 10,
+  },
+  sectionLinkBtn: {
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingHorizontal: 6,
+    marginTop: 8,
+  },
+  sectionLink: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: COLORS.primary,
+    fontFamily: FONTS.body,
+  },
+
+  // Quick Actions
+  quickGrid: {
+    flexDirection: 'row',
+    gap: 8,
+    width: '100%',
+  },
+  quickCard: {
+    flex: 1,
+    backgroundColor: COLORS.white,
+    borderRadius: RADIUS.card,
+    paddingTop: 12,
+    paddingBottom: 10,
+    paddingHorizontal: 4,
+    height: 102,
+    alignItems: 'center',
+    justifyContent: 'flex-start',
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    ...SHADOWS.card,
+  },
+  quickIconTile: {
+    width: 46,
+    height: 46,
+    borderRadius: 14,
+    backgroundColor: COLORS.primaryLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 7,
+  },
+  quickLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.text,
+    textAlign: 'center',
+    lineHeight: 15,
+    fontFamily: FONTS.body,
+  },
+  dualRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 14,
+  },
+  dualCard: {
+    flex: 1,
+    backgroundColor: COLORS.white,
+    borderRadius: RADIUS.card,
+    padding: 13,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderLeftWidth: 4,
+    ...SHADOWS.card,
+  },
+  dualBadge: {
+    alignSelf: 'flex-start',
+    borderRadius: 99,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    marginBottom: 6,
+  },
+  dualBadgeText: {
+    fontSize: 11,
+    fontWeight: '700',
+    fontFamily: FONTS.body,
+  },
+  dualTitle: {
+    fontSize: 14.5,
+    fontWeight: '700',
+    color: COLORS.text,
+    fontFamily: FONTS.heading,
+  },
+  dualSub: {
+    fontSize: 11.5,
+    color: COLORS.muted,
+    marginTop: 2,
+    lineHeight: 15,
+    fontFamily: FONTS.body,
+  },
+  monthChip: {
+    backgroundColor: COLORS.white,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 99,
+    paddingHorizontal: 14,
+    minHeight: 36,
+    justifyContent: 'center',
+  },
+  monthChipActive: {
+    backgroundColor: COLORS.primary,
+    borderColor: COLORS.primary,
+  },
+  monthChipText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: COLORS.text,
+    fontFamily: FONTS.body,
+  },
+  monthChipTextActive: {
+    color: '#FFFFFF',
+  },
+  monthEventCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: COLORS.white,
+    borderRadius: RADIUS.card,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderLeftWidth: 4,
+    gap: 12,
+    ...SHADOWS.card,
+  },
+  monthDayBox: {
+    width: 48,
+    height: 48,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  monthDayMonth: { color: '#FFFFFF', fontSize: 10, fontWeight: '700', fontFamily: FONTS.body },
+  monthDayNum: { color: '#FFFFFF', fontSize: 17, fontWeight: '800', fontFamily: FONTS.heading, marginTop: -2 },
+  monthEventTitle: { fontSize: 14.5, fontWeight: '700', color: COLORS.text, fontFamily: FONTS.heading },
+  monthEventVenue: { fontSize: 12.5, color: COLORS.muted, marginTop: 2, fontFamily: FONTS.body },
+
+  // Wishes
+  wishList: { gap: 10 },
+  wishCard: {
+    backgroundColor: COLORS.white,
+    borderRadius: RADIUS.card,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderLeftWidth: 4,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    ...SHADOWS.card,
+  },
+  wishAvatar: {
+    width: 48,
+    height: 48,
+    borderRadius: RADIUS.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  wishAvatarText: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: '700',
+    fontFamily: FONTS.heading,
+  },
+  wishTag: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    borderRadius: RADIUS.badge,
+    marginBottom: 4,
+  },
+  wishTagText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    fontFamily: FONTS.body,
+  },
+  wishName: {
+    color: COLORS.text,
+    fontSize: 16.5,
+    fontWeight: '700',
+    fontFamily: FONTS.heading,
+  },
+  wishMsg: {
+    color: COLORS.muted,
+    fontSize: 15,
+    lineHeight: 20,
+    fontFamily: FONTS.body,
+    marginTop: 2,
+  },
+  wishBtn: {
+    backgroundColor: COLORS.primaryLight,
+    borderRadius: RADIUS.button,
+    paddingHorizontal: 14,
+    minHeight: SPACING.minTap,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: COLORS.primaryBorder,
+  },
+  wishBtnDone: {
+    backgroundColor: COLORS.primary,
+    borderColor: COLORS.primary,
+  },
+  wishBtnText: {
+    color: COLORS.primary,
+    fontSize: 14.5,
+    fontWeight: '700',
+    fontFamily: FONTS.body,
+  },
+  wishBtnTextDone: {
+    color: '#FFFFFF',
+  },
+
+  // Announcements
+  announcementCard: {
+    backgroundColor: COLORS.white,
+    borderRadius: RADIUS.card,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderLeftWidth: 4,
+    ...SHADOWS.card,
+  },
+  annBadge: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: RADIUS.badge,
+  },
+  annBadgeText: {
+    fontSize: 13,
+    fontWeight: '700',
+    fontFamily: FONTS.body,
+  },
+  annTitle: {
+    fontSize: 17,
+    fontWeight: '700',
+    color: COLORS.text,
+    fontFamily: FONTS.heading,
+    marginTop: 8,
+  },
+  annMeta: {
+    fontSize: 15.5,
+    color: COLORS.muted,
+    fontFamily: FONTS.body,
+    marginTop: 3,
+  },
+
+  // Membership card
+  memberCard: {
+    marginTop: SPACING.xl,
+    backgroundColor: COLORS.white,
+    borderRadius: RADIUS.card,
+    padding: 18,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    flexDirection: 'row',
+    alignItems: 'center',
+    ...SHADOWS.card,
+  },
+  goldBadge: {
+    alignSelf: 'flex-start',
+    backgroundColor: COLORS.amberBg,
+    borderRadius: RADIUS.badge,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+  },
+  goldBadgeText: {
+    color: COLORS.amberText,
+    fontSize: 12.5,
+    fontWeight: '700',
+    fontFamily: FONTS.body,
+  },
+  memberNoText: {
+    color: COLORS.text,
+    fontSize: 18,
+    fontWeight: '700',
+    fontFamily: FONTS.heading,
+    marginTop: 10,
+  },
+  memberSubText: {
+    color: COLORS.primary,
+    fontSize: 15.5,
+    fontWeight: '600',
+    fontFamily: FONTS.body,
+    marginTop: 2,
+  },
+  memberPtsText: {
+    color: COLORS.muted,
+    fontSize: 15,
+    fontFamily: FONTS.body,
+    marginTop: 2,
+  },
+  qrBtn: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 6,
+    minWidth: 78,
+    minHeight: 78,
+  },
+  viewQrText: {
+    color: COLORS.primary,
+    fontSize: 13.5,
+    fontWeight: '700',
+    fontFamily: FONTS.body,
+    marginTop: 4,
+  },
+
+  // Partner Banner
+  partnerBanner: {
+    backgroundColor: COLORS.primaryDark,
+    borderRadius: RADIUS.card,
+    padding: 18,
+    marginTop: SPACING.xl,
+    flexDirection: 'row',
+    alignItems: 'center',
+    ...SHADOWS.soft,
+  },
+  partnerTitle: {
+    color: '#FFFFFF',
+    fontSize: 17.5,
+    fontWeight: '700',
+    fontFamily: FONTS.heading,
+    lineHeight: 23,
+    marginTop: 10,
+  },
+  partnerSub: {
+    color: 'rgba(255,249,240,0.88)',
+    fontSize: 15,
+    lineHeight: 21,
+    fontFamily: FONTS.body,
+    marginTop: 5,
+  },
+  goldCtaBtn: {
+    backgroundColor: COLORS.gold,
+    borderRadius: RADIUS.button,
+    paddingHorizontal: 18,
+    minHeight: SPACING.minTap,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  goldCtaText: {
+    color: COLORS.text,
+    fontSize: 15.5,
+    fontWeight: '700',
+    fontFamily: FONTS.heading,
+  },
+
+  // Products & Services Grid
+  servicesGrid: {
+    flexDirection: 'row',
+    gap: 8,
+    width: '100%',
+  },
+  serviceTile: {
+    flex: 1,
+    backgroundColor: COLORS.white,
+    borderRadius: RADIUS.card,
+    paddingVertical: 12,
+    paddingHorizontal: 4,
+    minHeight: 86,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...SHADOWS.card,
+  },
+  serviceLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.text,
+    marginTop: 7,
+    textAlign: 'center',
+    fontFamily: FONTS.body,
+  },
+
+  // Search Results
+  searchResultsCard: {
+    backgroundColor: COLORS.white,
+    borderRadius: RADIUS.card,
+    padding: 16,
+    marginTop: 14,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    ...SHADOWS.card,
   },
   searchResultsHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 10,
+    marginBottom: 12,
   },
-  searchResultsTitle: { fontSize: 15.5, fontWeight: '800', color: COLORS.text },
-  clearFilterLink: { fontSize: 13, fontWeight: '700', color: COLORS.primary },
-  resultGroupLabel: { fontSize: 12, fontWeight: '800', color: COLORS.muted, marginBottom: 8, textTransform: 'uppercase' },
+  searchResultsTitle: {
+    fontSize: 17,
+    fontWeight: '700',
+    color: COLORS.text,
+    fontFamily: FONTS.heading,
+  },
+  clearLinkBtn: { minHeight: 40, justifyContent: 'center', paddingHorizontal: 8 },
+  clearFilterLink: { fontSize: 15, fontWeight: '700', color: COLORS.primary, fontFamily: FONTS.body },
+  resultGroupLabel: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: COLORS.muted,
+    marginBottom: 8,
+    textTransform: 'uppercase',
+    fontFamily: FONTS.body,
+  },
   providerCard: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: COLORS.canvas,
-    borderRadius: 16,
+    borderRadius: RADIUS.card,
     padding: 12,
     marginBottom: 8,
     borderWidth: 1,
     borderColor: COLORS.border,
   },
   providerBadge: {
-    width: 42,
-    height: 42,
+    width: 44,
+    height: 44,
     borderRadius: 14,
     backgroundColor: COLORS.primaryLight,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 10,
   },
-  providerBadgeText: { fontSize: 13, fontWeight: '800', color: COLORS.primary },
+  providerBadgeText: { fontSize: 14, fontWeight: '700', color: COLORS.primary, fontFamily: FONTS.heading },
   providerTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  providerName: { fontSize: 14.5, fontWeight: '800', color: COLORS.text, flexShrink: 1 },
-  verifiedTag: { backgroundColor: COLORS.successBg, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 99 },
-  verifiedTagText: { color: COLORS.success, fontSize: 10, fontWeight: '800' },
-  providerOcc: { fontSize: 12.5, fontWeight: '700', color: COLORS.primaryDark, marginTop: 2 },
-  providerLoc: { fontSize: 11.5, color: COLORS.muted, marginTop: 2 },
-  providerBio: { fontSize: 11.5, color: COLORS.muted, marginTop: 3, lineHeight: 16 },
+  providerName: { fontSize: 16, fontWeight: '700', color: COLORS.text, flexShrink: 1, fontFamily: FONTS.heading },
+  verifiedTag: { backgroundColor: COLORS.successBg, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 99 },
+  verifiedTagText: { color: COLORS.primary, fontSize: 11.5, fontWeight: '700', fontFamily: FONTS.body },
+  providerOcc: { fontSize: 14.5, fontWeight: '600', color: COLORS.primaryDark, marginTop: 2, fontFamily: FONTS.body },
+  providerLoc: { fontSize: 13.5, color: COLORS.muted, marginTop: 2, fontFamily: FONTS.body },
   callPillBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: 6,
     backgroundColor: COLORS.primaryLight,
-    paddingHorizontal: 11,
-    paddingVertical: 8,
-    borderRadius: 99,
+    paddingHorizontal: 14,
+    minHeight: SPACING.minTap,
+    borderRadius: RADIUS.pill,
   },
-  callPillText: { color: COLORS.primary, fontSize: 12, fontWeight: '800' },
+  callPillText: { color: COLORS.primary, fontSize: 14, fontWeight: '700', fontFamily: FONTS.body },
   miniResultCard: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
     backgroundColor: COLORS.canvas,
-    borderRadius: 14,
-    padding: 11,
-    marginBottom: 7,
+    borderRadius: RADIUS.card,
+    padding: 12,
+    minHeight: SPACING.minTap,
+    marginBottom: 8,
     borderWidth: 1,
     borderColor: COLORS.border,
   },
-  miniResultTitle: { fontSize: 14, fontWeight: '700', color: COLORS.text },
-  miniResultSub: { fontSize: 12, color: COLORS.muted, marginTop: 1 },
-  miniResultCta: { fontSize: 12.5, fontWeight: '800', color: COLORS.primary },
+  miniResultTitle: { fontSize: 16, fontWeight: '700', color: COLORS.text, fontFamily: FONTS.heading },
+  miniResultSub: { fontSize: 14, color: COLORS.muted, marginTop: 2, fontFamily: FONTS.body },
+  miniResultCta: { fontSize: 14.5, fontWeight: '700', color: COLORS.primary, fontFamily: FONTS.body },
   priceMiniBadge: {
     backgroundColor: COLORS.amberBg,
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 10,
   },
-  priceMiniText: { fontSize: 11.5, fontWeight: '800', color: COLORS.amberText },
-  emptySearchBox: { alignItems: 'center', paddingVertical: 14 },
-  emptySearchTitle: { fontSize: 15, fontWeight: '800', color: COLORS.text },
-  emptySearchSub: { fontSize: 12.5, color: COLORS.muted, textAlign: 'center', marginTop: 4, lineHeight: 18 },
+  priceMiniText: { fontSize: 13, fontWeight: '700', color: COLORS.amberText, fontFamily: FONTS.body },
+  emptySearchBox: { alignItems: 'center', paddingVertical: 16 },
+  emptySearchTitle: { fontSize: 17, fontWeight: '700', color: COLORS.text, fontFamily: FONTS.heading },
+  emptySearchSub: {
+    fontSize: 15.5,
+    color: COLORS.muted,
+    textAlign: 'center',
+    marginTop: 6,
+    lineHeight: 22,
+    fontFamily: FONTS.body,
+  },
   emptyAddBtn: {
     backgroundColor: COLORS.primary,
-    borderRadius: 99,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    marginTop: 12,
-  },
-  emptyAddBtnText: { color: '#FFFFFF', fontWeight: '700', fontSize: 12.5 },
-
-  floatingMemberCard: {
-    marginTop: 12,
-    backgroundColor: COLORS.white,
-    borderRadius: 22,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    flexDirection: 'row',
-    alignItems: 'center',
-    shadowColor: COLORS.navy,
-    shadowOpacity: 0.08,
-    shadowRadius: 14,
-    elevation: 4,
-  },
-  amberBadge: {
-    alignSelf: 'flex-start',
-    backgroundColor: COLORS.amberBg,
-    borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 4,
-  },
-  amberBadgeText: { color: COLORS.amberText, fontSize: 12, fontWeight: '800' },
-  memberNoText: { color: COLORS.text, fontSize: 17.5, fontWeight: '800', marginTop: 10 },
-  memberPtsText: { color: COLORS.muted, fontSize: 13.5, marginTop: 3, fontWeight: '500' },
-  qrColBtn: { alignItems: 'center' },
-  viewQrText: { color: COLORS.accent, fontSize: 12.5, fontWeight: '700', marginTop: 2 },
-
-  quickCard: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    backgroundColor: COLORS.white,
-    borderRadius: 22,
-    paddingVertical: 16,
-    paddingHorizontal: 10,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    marginTop: 14,
-    shadowColor: COLORS.navy,
-    shadowOpacity: 0.05,
-    shadowRadius: 10,
-    elevation: 2,
-  },
-  quickItem: { flex: 1, alignItems: 'center' },
-  quickTile: {
-    width: 56,
-    height: 56,
-    borderRadius: 16,
-    backgroundColor: COLORS.primaryLight,
-    alignItems: 'center',
+    borderRadius: RADIUS.pill,
+    paddingHorizontal: 20,
+    minHeight: SPACING.minTap,
     justifyContent: 'center',
-    marginBottom: 8,
-  },
-  quickLabel: { fontSize: 12, fontWeight: '600', color: COLORS.text, textAlign: 'center', lineHeight: 16 },
-
-  announcementCard: {
-    backgroundColor: COLORS.white,
-    borderRadius: 20,
-    padding: 16,
     marginTop: 14,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderLeftWidth: 4,
-    borderLeftColor: COLORS.gold,
-    shadowColor: COLORS.navy,
-    shadowOpacity: 0.04,
-    shadowRadius: 8,
-    elevation: 1,
   },
-  announcementBadge: {
-    alignSelf: 'flex-start',
-    backgroundColor: COLORS.primaryLight,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 99,
-  },
-  announcementBadgeText: { color: COLORS.primary, fontSize: 11.5, fontWeight: '800' },
-  announcementTitle: { fontSize: 16.5, fontWeight: '800', color: COLORS.text, marginTop: 8 },
-  announcementSub: { fontSize: 13, color: COLORS.muted, marginTop: 3 },
+  emptyAddBtnText: { color: '#FFFFFF', fontWeight: '700', fontSize: 15, fontFamily: FONTS.body },
 
-  partnerBanner: {
-    backgroundColor: COLORS.navy,
-    borderRadius: 22,
-    padding: 18,
-    marginTop: 14,
-    flexDirection: 'row',
-    alignItems: 'center',
-    shadowColor: COLORS.navy,
-    shadowOpacity: 0.14,
-    shadowRadius: 12,
-    elevation: 3,
-  },
-  partnerTitle: { color: '#FFFFFF', fontSize: 16.5, fontWeight: '800', lineHeight: 22, marginTop: 10 },
-  partnerSub: { color: 'rgba(226,232,240,0.86)', fontSize: 12.5, lineHeight: 18, marginTop: 5 },
-  goldApplyBtn: { backgroundColor: COLORS.gold, borderRadius: 14, paddingHorizontal: 18, paddingVertical: 11 },
-  goldApplyText: { color: COLORS.text, fontSize: 14.5, fontWeight: '800' },
-
-  sectionHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginTop: 18,
-    marginBottom: 10,
-  },
-  sectionTitle: { fontSize: 18.5, fontWeight: '800', color: COLORS.text },
-  sectionLink: { fontSize: 14, fontWeight: '700', color: COLORS.accent },
-  homeProdGrid: { flexDirection: 'row', gap: 9 },
-  homeProdTile: {
-    flex: 1,
-    backgroundColor: COLORS.white,
-    borderRadius: 18,
-    paddingVertical: 14,
-    paddingHorizontal: 6,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: COLORS.navy,
-    shadowOpacity: 0.04,
-    shadowRadius: 8,
-    elevation: 1,
-  },
-  homeProdLabel: { fontSize: 12, fontWeight: '700', color: COLORS.text, marginTop: 8, textAlign: 'center' },
-
-  modalBackdrop: { flex: 1, backgroundColor: 'rgba(15,23,42,0.55)', justifyContent: 'flex-end' },
+  // Locality Modal
+  modalBackdrop: { flex: 1, backgroundColor: 'rgba(31,41,51,0.55)', justifyContent: 'flex-end' },
   modalSheet: {
     backgroundColor: COLORS.white,
     borderTopLeftRadius: 24,
@@ -1067,38 +2042,72 @@ const styles = StyleSheet.create({
     padding: 20,
     paddingBottom: 28,
   },
-  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 },
-  modalTitle: { fontSize: 18, fontWeight: '800', color: COLORS.text },
-  modalCloseBtn: { padding: 8, backgroundColor: '#F1F5F9', borderRadius: 99 },
-  customLocRow: { flexDirection: 'row', gap: 8, marginBottom: 14 },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 14,
+  },
+  modalTitle: { fontSize: 19, fontWeight: '700', color: COLORS.text, fontFamily: FONTS.heading },
+  modalCloseBtn: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: COLORS.surfaceWarm,
+    borderRadius: 99,
+  },
+  modalCloseText: { fontWeight: '800', fontSize: 16, color: COLORS.text },
+  gpsBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: COLORS.primaryLight,
+    borderWidth: 1,
+    borderColor: COLORS.primaryBorder,
+    borderRadius: 12,
+    minHeight: 44,
+    marginBottom: 12,
+  },
+  gpsBtnText: {
+    color: COLORS.primaryDark,
+    fontSize: 14,
+    fontWeight: '700',
+    fontFamily: FONTS.body,
+  },
+  customLocRow: { flexDirection: 'row', gap: 10, marginBottom: 14 },
   customLocInput: {
     flex: 1,
     borderWidth: 1,
     borderColor: COLORS.border,
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 13.5,
+    borderRadius: RADIUS.card,
+    paddingHorizontal: 14,
+    minHeight: SPACING.minTap,
+    fontSize: 16,
     backgroundColor: COLORS.inputBg,
     color: COLORS.text,
+    fontFamily: FONTS.body,
   },
   customLocApply: {
     backgroundColor: COLORS.primary,
-    borderRadius: 12,
-    paddingHorizontal: 16,
+    borderRadius: RADIUS.card,
+    paddingHorizontal: 18,
+    minHeight: SPACING.minTap,
     justifyContent: 'center',
   },
-  customLocApplyText: { color: '#FFFFFF', fontWeight: '800', fontSize: 13 },
+  customLocApplyText: { color: '#FFFFFF', fontWeight: '700', fontSize: 15, fontFamily: FONTS.body },
   locChipGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   locOption: {
     backgroundColor: COLORS.canvas,
     borderWidth: 1,
     borderColor: COLORS.border,
-    borderRadius: 999,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
+    borderRadius: RADIUS.pill,
+    paddingHorizontal: 16,
+    minHeight: 44,
+    justifyContent: 'center',
   },
   locOptionActive: { backgroundColor: COLORS.primary, borderColor: COLORS.primary },
-  locOptionText: { fontSize: 13, fontWeight: '700', color: COLORS.text },
+  locOptionText: { fontSize: 15, fontWeight: '600', color: COLORS.text, fontFamily: FONTS.body },
   locOptionTextActive: { color: '#FFFFFF' },
 });

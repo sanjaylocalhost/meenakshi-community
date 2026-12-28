@@ -1,4 +1,4 @@
-package `in`.unitycommunity.app
+package `in`.meenakshicommunity.app
 
 import android.os.Build
 import android.os.Bundle

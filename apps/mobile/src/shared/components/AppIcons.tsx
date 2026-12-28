@@ -8,9 +8,9 @@ interface IconProps {
   active?: boolean;
 }
 
-const SKY_BLUE = '#1D7AE8';
-const GOLD = '#F5C443';
-const MUTED = '#64748B';
+const SKY_BLUE = '#0B6E4F';
+const GOLD = '#D4A017';
+const MUTED = '#52606D';
 
 export const BrandUserIcon: React.FC<IconProps> = ({ size = 22, color = SKY_BLUE }) => (
   <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
@@ -82,7 +82,7 @@ export const LocationPinIcon: React.FC<IconProps> = ({ size = 16, color = SKY_BL
       d="M12 21C12 21 18.5 14.8 18.5 9.8C18.5 6.2 15.6 3.5 12 3.5C8.4 3.5 5.5 6.2 5.5 9.8C5.5 14.8 12 21 12 21Z"
       stroke={color}
       strokeWidth={2}
-      fill="#DBEAFE"
+      fill="#FDF3D3"
     />
     <Circle cx="12" cy="9.8" r="2.3" fill={color} />
   </Svg>
@@ -159,7 +159,7 @@ export const HomeIcon: React.FC<IconProps> = ({ size = 22, active = false }) => 
         d="M3.5 10.6L12 3.8L20.5 10.6V19.6C20.5 20.4 19.9 21 19.1 21H4.9C4.1 21 3.5 20.4 3.5 19.6V10.6Z"
         stroke={main}
         strokeWidth={active ? 2.2 : 1.9}
-        fill={active ? '#DCEBFF' : 'none'}
+        fill={active ? '#E6F4EF' : 'none'}
         strokeLinejoin="round"
       />
       <Path d="M9.5 21V14H14.5V21" stroke={main} strokeWidth={1.9} strokeLinejoin="round" />
@@ -173,8 +173,8 @@ export const CommunityIcon: React.FC<IconProps> = ({ size = 22, active = false }
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Circle cx="9.2" cy="8.5" r="3" fill={main} />
       <Path d="M3.5 18.5C3.9 15.2 6.2 13.3 9.2 13.3C12.2 13.3 14.5 15.2 14.9 18.5H3.5Z" fill={main} />
-      <Circle cx="16.4" cy="9.6" r="2.4" fill={active ? '#38BDF8' : GOLD} />
-      <Path d="M14.8 18.5C15.1 15.9 16.5 14.2 18.4 14.2C20.2 14.2 21.3 15.7 21.6 18.5H14.8Z" fill={active ? '#38BDF8' : GOLD} />
+      <Circle cx="16.4" cy="9.6" r="2.4" fill={active ? GOLD : '#8E1F3F'} />
+      <Path d="M14.8 18.5C15.1 15.9 16.5 14.2 18.4 14.2C20.2 14.2 21.3 15.7 21.6 18.5H14.8Z" fill={active ? GOLD : '#8E1F3F'} />
     </Svg>
   );
 };
@@ -196,7 +196,7 @@ export const ScanQrIcon: React.FC<IconProps> = ({ size = 22, color = '#FFFFFF' }
 
 export const ServicesIcon: React.FC<IconProps> = ({ size = 22, active = false }) => {
   const primaryFill = active ? SKY_BLUE : MUTED;
-  const accentFill = active ? '#38BDF8' : '#94A3B8';
+  const accentFill = active ? GOLD : '#9AA5B1';
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Rect x="3.5" y="3.5" width="7.5" height="7.5" rx="2.1" fill={primaryFill} />

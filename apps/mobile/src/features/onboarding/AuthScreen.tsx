@@ -1,6 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Image,
+  Keyboard,
+  KeyboardAvoidingView,
   Platform,
   ScrollView,
   StyleSheet,
@@ -20,7 +22,8 @@ import {
   GlobeIcon,
   LocationPinIcon,
 } from '../../shared/components/AppIcons';
-import { COLORS } from '../../shared/theme';
+import { COLORS, FONTS, RADIUS, SHADOWS, SPACING } from '../../shared/theme';
+import { FestivePressable, LotusHeaderPattern, SlideUpCard } from '../../shared/components/FestiveUi';
 import {
   AuthSkylineIllustration,
   BottomWaveDecoration,
@@ -38,7 +41,7 @@ interface Props {
   onOpenLanguage?: () => void;
 }
 
-const BRAND_BLUE = '#0052E0';
+const BRAND_GREEN = COLORS.primary;
 
 export const AuthScreen: React.FC<Props> = ({ onAuthenticated, onOpenLanguage }) => {
   const { language } = useI18n();
@@ -54,6 +57,25 @@ export const AuthScreen: React.FC<Props> = ({ onAuthenticated, onOpenLanguage })
   const [errorMsg, setErrorMsg] = useState('');
   const [referralCode, setReferralCode] = useState('');
   const [loading, setLoading] = useState(false);
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+
+  useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const showSub = Keyboard.addListener(showEvent, () => setKeyboardOpen(true));
+    const hideSub = Keyboard.addListener(hideEvent, () => setKeyboardOpen(false));
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
+
+  const scrollToInput = (yOffset: number) => {
+    setTimeout(() => {
+      scrollRef.current?.scrollTo({ y: yOffset, animated: true });
+    }, 120);
+  };
 
   const currentLangLabel = AVAILABLE_LANGUAGES.find((l) => l.code === language)?.label || 'English';
 
@@ -312,36 +334,49 @@ export const AuthScreen: React.FC<Props> = ({ onAuthenticated, onOpenLanguage })
   };
 
   return (
-    <ScrollView
-      style={styles.scrollView}
-      contentContainerStyle={styles.container}
-      showsVerticalScrollIndicator={false}
-      keyboardShouldPersistTaps="handled"
+    <KeyboardAvoidingView
+      style={styles.kavWrap}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? 16 : 0}
     >
+      <ScrollView
+        ref={scrollRef}
+        style={styles.scrollView}
+        contentContainerStyle={[
+          styles.container,
+          keyboardOpen && styles.containerKeyboardOpen,
+        ]}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+      >
       <View style={styles.topSection}>
-        {onOpenLanguage && (
-          <View style={styles.langRow}>
-            <TouchableOpacity style={styles.langPill} onPress={onOpenLanguage}>
-              <GlobeIcon size={15} color={BRAND_BLUE} />
-              <Text style={styles.langPillText}>{currentLangLabel}</Text>
-            </TouchableOpacity>
-          </View>
-        )}
+        <View style={styles.greenHeroBand}>
+          <LotusHeaderPattern opacity={0.2} color={COLORS.gold} />
+          {onOpenLanguage && (
+            <View style={styles.langRow}>
+              <FestivePressable style={styles.langPill} onPress={onOpenLanguage}>
+                <GlobeIcon size={16} color={BRAND_GREEN} />
+                <Text style={styles.langPillText}>{currentLangLabel}</Text>
+              </FestivePressable>
+            </View>
+          )}
 
-        <View style={styles.heroHeader}>
-          <Image
-            source={require('../../assests/MC_logo2.png')}
-            style={[
-              styles.logoImage,
-              Platform.OS === 'web' ? ({ mixBlendMode: 'multiply' } as unknown as object) : undefined,
-            ]}
-            resizeMode="contain"
-          />
+          <View style={styles.heroHeader}>
+            <View style={styles.logoFrame}>
+              <Image
+                source={require('../../assests/MC_logo2.png')}
+                style={styles.logoImage}
+                resizeMode="contain"
+              />
+            </View>
+            <Text style={styles.heroBrandTitle}>MEENAKSHI COMMUNITY</Text>
+            <Text style={styles.heroBrandSub}>Warm, welcoming & made for every family</Text>
+          </View>
         </View>
 
         <AuthSkylineIllustration />
 
-        <View style={styles.cardWrap}>
+        <SlideUpCard delay={60} style={styles.cardWrap}>
           <View style={styles.card}>
             <View style={styles.segment}>
               <TouchableOpacity
@@ -395,6 +430,7 @@ export const AuthScreen: React.FC<Props> = ({ onAuthenticated, onOpenLanguage })
                     style={styles.pillInput}
                     value={email}
                     onChangeText={setEmail}
+                    onFocus={() => scrollToInput(270)}
                     keyboardType="email-address"
                     autoCapitalize="none"
                     placeholder="yourname@gmail.com"
@@ -411,6 +447,7 @@ export const AuthScreen: React.FC<Props> = ({ onAuthenticated, onOpenLanguage })
                         style={styles.pillInput}
                         value={otp}
                         onChangeText={setOtp}
+                        onFocus={() => scrollToInput(340)}
                         keyboardType="number-pad"
                         maxLength={6}
                         secureTextEntry={!showOtp}
@@ -453,6 +490,7 @@ export const AuthScreen: React.FC<Props> = ({ onAuthenticated, onOpenLanguage })
                     style={styles.pillInput}
                     value={referralCode}
                     onChangeText={setReferralCode}
+                    onFocus={() => scrollToInput(240)}
                     autoCapitalize="characters"
                     placeholder="e.g. UC-PRIYA-101"
                     placeholderTextColor="#64748B"
@@ -482,6 +520,7 @@ export const AuthScreen: React.FC<Props> = ({ onAuthenticated, onOpenLanguage })
                     style={styles.pillInput}
                     value={googleName}
                     onChangeText={setGoogleName}
+                    onFocus={() => scrollToInput(360)}
                     placeholder="Full Name (from Google)"
                     placeholderTextColor="#64748B"
                   />
@@ -493,6 +532,7 @@ export const AuthScreen: React.FC<Props> = ({ onAuthenticated, onOpenLanguage })
                     style={styles.pillInput}
                     value={email}
                     onChangeText={setEmail}
+                    onFocus={() => scrollToInput(430)}
                     keyboardType="email-address"
                     autoCapitalize="none"
                     placeholder="yourname@gmail.com"
@@ -506,6 +546,7 @@ export const AuthScreen: React.FC<Props> = ({ onAuthenticated, onOpenLanguage })
                     style={styles.pillInput}
                     value={locality}
                     onChangeText={setLocality}
+                    onFocus={() => scrollToInput(500)}
                     placeholder="Your Locality (e.g. Jayanagar, Chickpet)"
                     placeholderTextColor="#64748B"
                   />
@@ -517,6 +558,7 @@ export const AuthScreen: React.FC<Props> = ({ onAuthenticated, onOpenLanguage })
                     style={styles.pillInput}
                     value={occupation}
                     onChangeText={setOccupation}
+                    onFocus={() => scrollToInput(560)}
                     placeholder="Occupation / Shop (optional: Carpenter, Doctor...)"
                     placeholderTextColor="#64748B"
                   />
@@ -535,59 +577,101 @@ export const AuthScreen: React.FC<Props> = ({ onAuthenticated, onOpenLanguage })
               </>
             )}
           </View>
-        </View>
+        </SlideUpCard>
       </View>
 
       <View style={styles.bottomSection}>
         <BottomWaveDecoration />
       </View>
-    </ScrollView>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 };
 
 const styles = StyleSheet.create({
-  scrollView: { flex: 1, backgroundColor: '#F5F8FE' },
+  kavWrap: { flex: 1, backgroundColor: COLORS.canvas },
+  scrollView: { flex: 1, backgroundColor: COLORS.canvas },
   container: {
     flexGrow: 1,
     justifyContent: 'space-between',
-    backgroundColor: '#F5F8FE',
-    paddingTop: 14,
+    backgroundColor: COLORS.canvas,
+  },
+  containerKeyboardOpen: {
+    paddingBottom: 220,
   },
   topSection: { width: '100%' },
   bottomSection: { width: '100%' },
-  langRow: { alignItems: 'flex-end', paddingHorizontal: 18, marginBottom: 4 },
+  greenHeroBand: {
+    backgroundColor: COLORS.primary,
+    paddingTop: 14,
+    paddingBottom: 22,
+    borderBottomLeftRadius: 28,
+    borderBottomRightRadius: 28,
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  langRow: { alignItems: 'flex-end', paddingHorizontal: 18, marginBottom: 6 },
   langPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: COLORS.white,
     borderWidth: 1,
-    borderColor: '#DCE7F9',
-    borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    borderColor: COLORS.gold,
+    borderRadius: RADIUS.pill,
+    paddingHorizontal: 14,
+    minHeight: 40,
+    justifyContent: 'center',
   },
-  langPillText: { fontSize: 12, fontWeight: '700', color: BRAND_BLUE },
+  langPillText: { fontSize: 13.5, fontWeight: '700', color: BRAND_GREEN, fontFamily: FONTS.body },
   heroHeader: { alignItems: 'center', paddingHorizontal: 20 },
-  logoImage: { width: 196, height: 104, marginBottom: 4 },
+  logoFrame: {
+    width: 96,
+    height: 96,
+    borderRadius: 24,
+    backgroundColor: COLORS.white,
+    borderWidth: 2.5,
+    borderColor: COLORS.gold,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 8,
+    marginBottom: 10,
+    ...SHADOWS.soft,
+  },
+  logoImage: { width: '100%', height: '100%' },
+  heroBrandTitle: {
+    color: '#FFFFFF',
+    fontSize: 20,
+    fontWeight: '800',
+    fontFamily: FONTS.heading,
+    letterSpacing: 1.4,
+    textAlign: 'center',
+  },
+  heroBrandSub: {
+    color: '#FCE7A2',
+    fontSize: 13.5,
+    fontWeight: '500',
+    fontFamily: FONTS.body,
+    marginTop: 3,
+    textAlign: 'center',
+  },
   cardWrap: { paddingHorizontal: 18, marginTop: -12 },
   card: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 26,
+    backgroundColor: COLORS.white,
+    borderRadius: RADIUS.card,
     padding: 18,
     borderWidth: 1,
-    borderColor: '#E5ECF8',
-    shadowColor: '#0F172A',
-    shadowOpacity: 0.06,
-    shadowRadius: 16,
-    elevation: 4,
+    borderColor: COLORS.border,
+    ...SHADOWS.card,
   },
   segment: {
     flexDirection: 'row',
-    backgroundColor: '#EEF3FB',
-    borderRadius: 999,
+    backgroundColor: COLORS.primaryLight,
+    borderRadius: RADIUS.pill,
     padding: 4,
     marginBottom: 16,
+    borderWidth: 1,
+    borderColor: COLORS.primaryBorder,
   },
   segBtn: {
     flex: 1,
@@ -595,17 +679,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 7,
-    paddingVertical: 11,
-    borderRadius: 999,
+    minHeight: SPACING.minTap,
+    borderRadius: RADIUS.pill,
   },
   segBtnActive: {
-    backgroundColor: BRAND_BLUE,
-    shadowColor: BRAND_BLUE,
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    elevation: 3,
+    backgroundColor: BRAND_GREEN,
+    ...SHADOWS.soft,
   },
-  segText: { fontSize: 14, fontWeight: '700', color: '#475569' },
+  segText: { fontSize: 15, fontWeight: '700', color: COLORS.primaryDark, fontFamily: FONTS.heading },
   segTextActive: { color: '#FFFFFF' },
   googlePillBtn: {
     flexDirection: 'row',
@@ -613,46 +694,43 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 10,
     borderWidth: 1.5,
-    borderColor: BRAND_BLUE,
-    borderRadius: 999,
-    paddingVertical: 13,
-    backgroundColor: '#FFFFFF',
+    borderColor: BRAND_GREEN,
+    borderRadius: RADIUS.button,
+    minHeight: 50,
+    backgroundColor: COLORS.white,
   },
-  googlePillText: { fontSize: 15, fontWeight: '700', color: '#0F172A' },
-  orRow: { flexDirection: 'row', alignItems: 'center', marginVertical: 11, gap: 8 },
-  orLine: { flex: 1, height: 1, backgroundColor: '#E2E8F0' },
-  orText: { fontSize: 11.5, color: '#475569', fontWeight: '600' },
-  infoTitle: { fontSize: 16.5, fontWeight: '800', color: '#0F172A', marginBottom: 8 },
-  label: { fontSize: 12.5, fontWeight: '700', color: '#1E293B', marginBottom: 5 },
+  googlePillText: { fontSize: 16, fontWeight: '700', color: COLORS.text, fontFamily: FONTS.heading },
+  orRow: { flexDirection: 'row', alignItems: 'center', marginVertical: 13, gap: 8 },
+  orLine: { flex: 1, height: 1, backgroundColor: COLORS.border },
+  orText: { fontSize: 12.5, color: COLORS.muted, fontWeight: '600', fontFamily: FONTS.body },
+  infoTitle: { fontSize: 18, fontWeight: '700', color: COLORS.text, marginBottom: 10, fontFamily: FONTS.heading },
+  label: { fontSize: 14, fontWeight: '700', color: COLORS.text, marginBottom: 6, fontFamily: FONTS.body },
   pillInputBox: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    backgroundColor: '#EEF3FB',
-    borderRadius: 999,
-    paddingHorizontal: 16,
-    paddingVertical: 3,
-    marginBottom: 10,
-    borderWidth: 1,
-    borderColor: '#E2E8F5',
+    backgroundColor: COLORS.inputBg,
+    borderRadius: RADIUS.card,
+    paddingHorizontal: 14,
+    minHeight: 50,
+    marginBottom: 12,
+    borderWidth: 1.2,
+    borderColor: COLORS.border,
   },
-  pillInput: { flex: 1, fontSize: 14.5, color: '#0F172A', paddingVertical: 10 },
-  eyeBtn: { padding: 4, justifyContent: 'center', alignItems: 'center' },
-  hint: { fontSize: 12, color: COLORS.success, fontWeight: '700', marginBottom: 10 },
-  error: { fontSize: 12.5, color: COLORS.danger, fontWeight: '600', marginBottom: 10 },
+  pillInput: { flex: 1, fontSize: 16, color: COLORS.text, paddingVertical: 10, fontFamily: FONTS.body },
+  eyeBtn: { width: 40, height: 40, justifyContent: 'center', alignItems: 'center' },
+  hint: { fontSize: 13.5, color: COLORS.success, fontWeight: '600', marginBottom: 10, fontFamily: FONTS.body },
+  error: { fontSize: 14, color: COLORS.danger, fontWeight: '600', marginBottom: 10, fontFamily: FONTS.body },
   primaryPillBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    backgroundColor: BRAND_BLUE,
-    borderRadius: 999,
-    paddingVertical: 14,
-    marginTop: 4,
-    shadowColor: BRAND_BLUE,
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    elevation: 3,
+    backgroundColor: BRAND_GREEN,
+    borderRadius: RADIUS.button,
+    minHeight: 52,
+    marginTop: 6,
+    ...SHADOWS.soft,
   },
-  primaryPillText: { color: '#FFFFFF', fontWeight: '800', fontSize: 15 },
+  primaryPillText: { color: '#FFFFFF', fontWeight: '700', fontSize: 16, fontFamily: FONTS.heading },
 });

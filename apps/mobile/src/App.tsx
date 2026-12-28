@@ -1,6 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  Animated,
+  Easing,
   Platform,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -12,13 +15,16 @@ import { StatusBar } from 'expo-status-bar';
 import { apiRequest } from './core/api';
 import { MobileUserSession } from './core/auth';
 import { I18nProvider, useI18n } from './core/i18n';
+import { appStorage } from './core/storage';
 import { AnimatedTabBar, TabKey } from './shared/components/AnimatedTabBar';
 import {
   BackArrowIcon,
   InfoCircleIcon,
   ProfileIcon,
 } from './shared/components/AppIcons';
-import { COLORS } from './shared/theme';
+import { COLORS, FONTS } from './shared/theme';
+import { useReduceMotion } from './shared/hooks/useReduceMotion';
+import { LotusHeaderPattern } from './shared/components/FestiveUi';
 import {
   BuySellListing,
   CommunityEvent,
@@ -44,8 +50,12 @@ import {
   PromoAd,
 } from './features/home/homeData';
 import { HomeScreen } from './features/home/HomeScreen';
+import { WonVoucher } from './features/home/WeeklySpinWheel';
+import { NotificationsScreen } from './features/notifications/NotificationsScreen';
 import { AuthScreen } from './features/onboarding/AuthScreen';
+import { CommunityWelcomeSheet } from './features/onboarding/CommunityWelcomeSheet';
 import { LanguageScreen } from './features/onboarding/LanguageScreen';
+import { SplashScreen } from './features/onboarding/SplashScreen';
 import { ProfileSection, ProfileScreen } from './features/profile/ProfileScreen';
 import { LoyaltyRewardsModal } from './features/rewards/LoyaltyRewardsModal';
 import { ScanPaySection } from './features/scan_pay/ScanPaySection';
@@ -56,11 +66,26 @@ import { SupportScreen } from './features/support/SupportScreen';
 
 function AppShell() {
   const { hasChosenLanguage, t } = useI18n();
+  const [showSplash, setShowSplash] = useState<boolean>(true);
   const [showLanguagePicker, setShowLanguagePicker] = useState<boolean>(!hasChosenLanguage);
   const [session, setSession] = useState<MobileUserSession | null>(null);
 
   const [activeTab, setActiveTab] = useState<TabKey>('Home');
   const [showSupportPage, setShowSupportPage] = useState(false);
+  const [showNotificationsPage, setShowNotificationsPage] = useState(false);
+  const [showWelcomeSheet, setShowWelcomeSheet] = useState(false);
+  const [scanCount, setScanCount] = useState<number>(() => {
+    const saved = Number(appStorage.getItem('meenakshi_scan_count') || '0');
+    return Number.isFinite(saved) && saved >= 0 ? saved : 0;
+  });
+  const [savedVouchers, setSavedVouchers] = useState<WonVoucher[]>(() => {
+    try {
+      const raw = appStorage.getItem('meenakshi_vouchers');
+      return raw ? (JSON.parse(raw) as WonVoucher[]) : [];
+    } catch {
+      return [];
+    }
+  });
   const [communitySubTab, setCommunitySubTab] = useState<CommunitySubTab>('COMMUNITIES');
   const [profileSection, setProfileSection] = useState<ProfileSection>('OVERVIEW');
   const [showLoyaltyModal, setShowLoyaltyModal] = useState(false);
@@ -127,6 +152,55 @@ function AppShell() {
 
   const [memGateway, setMemGateway] = useState<'RAZORPAY' | 'CASHFREE'>('RAZORPAY');
   const [memMsg, setMemMsg] = useState('');
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  const reduceMotion = useReduceMotion();
+  const screenFade = useRef(new Animated.Value(1)).current;
+  const screenLift = useRef(new Animated.Value(0)).current;
+
+  // Load Poppins & Inter Google Fonts cleanly on Web
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+    const id = 'meenakshi-google-fonts';
+    if (!document.getElementById(id)) {
+      const link = document.createElement('link');
+      link.id = id;
+      link.rel = 'stylesheet';
+      link.href =
+        'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&display=swap';
+      document.head.appendChild(link);
+    }
+  }, []);
+
+  // Smooth 260ms screen transition respecting Reduce Motion
+  useEffect(() => {
+    if (reduceMotion) {
+      screenFade.setValue(1);
+      screenLift.setValue(0);
+      return;
+    }
+    screenFade.setValue(0.82);
+    screenLift.setValue(10);
+    Animated.parallel([
+      Animated.timing(screenFade, {
+        toValue: 1,
+        duration: 260,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: Platform.OS !== 'web',
+      }),
+      Animated.timing(screenLift, {
+        toValue: 0,
+        duration: 280,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: Platform.OS !== 'web',
+      }),
+    ]).start();
+  }, [activeTab, showSupportPage, reduceMotion, screenFade, screenLift]);
+
+  const handleRefreshHome = () => {
+    setIsRefreshing(true);
+    setTimeout(() => setIsRefreshing(false), 900);
+  };
 
   useEffect(() => {
     if (!session?.accessToken) return;
@@ -273,26 +347,42 @@ function AppShell() {
     });
   }, [session?.accessToken]);
 
+  if (showSplash) {
+    return (
+      <SafeAreaView style={styles.splashSafe} edges={['top', 'bottom']}>
+        <StatusBar style="light" />
+        <SplashScreen onFinish={() => setShowSplash(false)} />
+      </SafeAreaView>
+    );
+  }
+
   if (showLanguagePicker) {
     return (
-      <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+      <SafeAreaView style={styles.safeTop} edges={['top']}>
         <StatusBar style="light" />
-        <LanguageScreen showBack={Boolean(session)} onDone={() => setShowLanguagePicker(false)} />
+        <View style={styles.safeInner}>
+          <LanguageScreen showBack={Boolean(session)} onDone={() => setShowLanguagePicker(false)} />
+        </View>
+        <SafeAreaView style={styles.safeBottom} edges={['bottom']} />
       </SafeAreaView>
     );
   }
 
   if (!session) {
     return (
-      <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
-        <StatusBar style="dark" />
-        <AuthScreen
-          onOpenLanguage={() => setShowLanguagePicker(true)}
-          onAuthenticated={(s) => {
-            setSession(s);
-            setActiveTab('Home');
-          }}
-        />
+      <SafeAreaView style={styles.safeTop} edges={['top']}>
+        <StatusBar style="light" />
+        <View style={styles.safeInner}>
+          <AuthScreen
+            onOpenLanguage={() => setShowLanguagePicker(true)}
+            onAuthenticated={(s) => {
+              setSession(s);
+              setShowWelcomeSheet(true);
+              setActiveTab('Home');
+            }}
+          />
+        </View>
+        <SafeAreaView style={styles.safeBottom} edges={['bottom']} />
       </SafeAreaView>
     );
   }
@@ -474,20 +564,31 @@ function AppShell() {
   const isFinanceService = Boolean(selectedService && !isBillService && !isShopService);
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+    <SafeAreaView style={styles.safeTop} edges={['top']}>
+      <View style={styles.safeInner}>
       <StatusBar style="light" />
 
-      {/* Support Header OR Standard Sub-page Blue User Header */}
+      {/* Support Header OR Notifications Header OR Standard Sub-page Emerald Header */}
       {showSupportPage ? (
         <View style={styles.supportTopBar}>
+          <LotusHeaderPattern opacity={0.14} color={COLORS.gold} />
           <TouchableOpacity style={styles.subTopCircleBtn} onPress={() => setShowSupportPage(false)}>
             <BackArrowIcon size={20} color="#FFFFFF" />
           </TouchableOpacity>
           <Text style={styles.supportTopTitle}>{t.support}</Text>
         </View>
+      ) : showNotificationsPage ? (
+        <View style={styles.supportTopBar}>
+          <LotusHeaderPattern opacity={0.14} color={COLORS.gold} />
+          <TouchableOpacity style={styles.subTopCircleBtn} onPress={() => setShowNotificationsPage(false)}>
+            <BackArrowIcon size={20} color="#FFFFFF" />
+          </TouchableOpacity>
+          <Text style={styles.supportTopTitle}>{t.notifications}</Text>
+        </View>
       ) : (
         activeTab !== 'Home' && (
           <View style={styles.subTopBar}>
+            <LotusHeaderPattern opacity={0.14} color={COLORS.gold} />
             <TouchableOpacity style={styles.subTopCircleBtn} onPress={() => setActiveTab('Home')}>
               <BackArrowIcon size={20} color="#FFFFFF" />
             </TouchableOpacity>
@@ -513,7 +614,28 @@ function AppShell() {
         )
       )}
 
-      <ScrollView style={styles.scrollView} contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        style={styles.scrollView}
+        contentContainerStyle={styles.scroll}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          activeTab === 'Home' ? (
+            <RefreshControl
+              refreshing={isRefreshing}
+              onRefresh={handleRefreshHome}
+              tintColor={COLORS.gold}
+              colors={[COLORS.primary, COLORS.gold, COLORS.maroon]}
+              progressBackgroundColor={COLORS.white}
+            />
+          ) : undefined
+        }
+      >
+        <Animated.View
+          style={{
+            opacity: screenFade,
+            transform: [{ translateY: screenLift }],
+          }}
+        >
         {showSupportPage ? (
           <View style={styles.tabPagePad}>
             <SupportScreen
@@ -521,6 +643,10 @@ function AppShell() {
               tickets={tickets}
               onAddTicket={(tk) => setTickets((prev) => [tk, ...prev])}
             />
+          </View>
+        ) : showNotificationsPage ? (
+          <View style={styles.tabPagePad}>
+            <NotificationsScreen />
           </View>
         ) : (
           <>
@@ -554,14 +680,22 @@ function AppShell() {
                   setActiveTab('Profile');
                 }}
                 onOpenRewards={() => setShowLoyaltyModal(true)}
-                onOpenNotifications={() => {
-                  setProfileSection('NOTIFICATIONS');
-                  setActiveTab('Profile');
-                }}
+                onOpenNotifications={() => setShowNotificationsPage(true)}
                 onOpenRegisterMyService={() => {
                   setProfileSection('LOCAL_BUSINESS');
                   setActiveTab('Profile');
                 }}
+                onOpenSupport={() => setShowSupportPage(true)}
+                onOpenLanguage={() => setShowLanguagePicker(true)}
+                onWinVoucher={(voucher) => {
+                  setSavedVouchers((prev) => {
+                    const next = [voucher, ...prev].slice(0, 20);
+                    appStorage.setItem('meenakshi_vouchers', JSON.stringify(next));
+                    return next;
+                  });
+                }}
+                isRefreshing={isRefreshing}
+                onTriggerRefresh={handleRefreshHome}
               />
             )}
 
@@ -620,6 +754,13 @@ function AppShell() {
                 <ScanPaySection
                   bonusPoints={session.bonusPoints}
                   transactions={transactions}
+                  onQrScanned={() => {
+                    setScanCount((prev) => {
+                      const next = prev + 1;
+                      appStorage.setItem('meenakshi_scan_count', String(next));
+                      return next;
+                    });
+                  }}
                   onRecordPayment={async ({ payeeName, payeeUpi, amount, useBonusPoints }) => {
                     const res = await apiRequest<{
                       transaction: { txnRef: string; pointsUsed: number; pointsEarned: number; netPaid: number };
@@ -756,8 +897,11 @@ function AppShell() {
                   onOpenRewards={() => setShowLoyaltyModal(true)}
                   onOpenSupport={() => setShowSupportPage(true)}
                   onOpenLanguage={() => setShowLanguagePicker(true)}
+                  scanCount={scanCount}
+                  savedVouchers={savedVouchers}
                   onLogout={() => {
                     setShowSupportPage(false);
+                    setShowNotificationsPage(false);
                     setSession(null);
                   }}
                 />
@@ -765,12 +909,14 @@ function AppShell() {
             )}
           </>
         )}
+        </Animated.View>
       </ScrollView>
 
       <AnimatedTabBar
         activeTab={activeTab}
         onSelectTab={(tab) => {
           setShowSupportPage(false);
+          setShowNotificationsPage(false);
           setActiveTab(tab);
         }}
       />
@@ -822,6 +968,17 @@ function AppShell() {
           }
         }}
       />
+
+      <CommunityWelcomeSheet
+        visible={showWelcomeSheet}
+        userName={session.fullName || 'Member'}
+        onSaveOccupation={(occ) => {
+          setSession((prev) => (prev ? { ...prev, occupation: occ } : prev));
+        }}
+        onContinue={() => setShowWelcomeSheet(false)}
+      />
+      </View>
+      <SafeAreaView style={styles.safeBottom} edges={['bottom']} />
     </SafeAreaView>
   );
 }
@@ -837,6 +994,42 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
+  splashSafe: {
+    flex: 1,
+    backgroundColor: COLORS.primary,
+    ...(Platform.OS === 'web'
+      ? {
+          maxWidth: 460,
+          width: '100%',
+          height: '100dvh' as unknown as number,
+          overflow: 'hidden',
+          alignSelf: 'center',
+        }
+      : {}),
+  },
+  safeTop: {
+    flex: 1,
+    backgroundColor: COLORS.primary,
+    ...(Platform.OS === 'web'
+      ? {
+          maxWidth: 460,
+          width: '100%',
+          height: '100dvh' as unknown as number,
+          overflow: 'hidden',
+          alignSelf: 'center',
+          borderLeftWidth: 1,
+          borderRightWidth: 1,
+          borderColor: COLORS.border,
+        }
+      : {}),
+  },
+  safeInner: {
+    flex: 1,
+    backgroundColor: COLORS.canvas,
+  },
+  safeBottom: {
+    backgroundColor: COLORS.white,
+  },
   safe: {
     flex: 1,
     backgroundColor: COLORS.canvas,
@@ -864,8 +1057,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 13,
     gap: 12,
+    overflow: 'hidden',
+    position: 'relative',
   },
-  supportTopTitle: { color: '#FFFFFF', fontSize: 18, fontWeight: '800' },
+  supportTopTitle: { color: '#FFFFFF', fontSize: 18, fontWeight: '700', fontFamily: FONTS.heading },
 
   subTopBar: {
     flexDirection: 'row',
@@ -881,10 +1076,12 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.16,
     shadowRadius: 8,
     elevation: 4,
+    overflow: 'hidden',
+    position: 'relative',
   },
   subTopCircleBtn: {
-    width: 38,
-    height: 38,
+    width: 44,
+    height: 44,
     borderRadius: 999,
     backgroundColor: 'rgba(255,255,255,0.18)',
     alignItems: 'center',
@@ -892,15 +1089,15 @@ const styles = StyleSheet.create({
   },
   subTopUserWrap: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
   subTopAvatar: {
-    width: 40,
-    height: 40,
+    width: 42,
+    height: 42,
     borderRadius: 999,
-    backgroundColor: '#DBEAFE',
+    backgroundColor: COLORS.primaryLight,
     borderWidth: 1.5,
-    borderColor: '#FFFFFF',
+    borderColor: COLORS.gold,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  subTopUserName: { color: '#FFFFFF', fontSize: 16, fontWeight: '800', letterSpacing: -0.2 },
-  subTopUserMeta: { color: 'rgba(255,255,255,0.86)', fontSize: 12, fontWeight: '500', marginTop: 1 },
+  subTopUserName: { color: '#FFFFFF', fontSize: 16.5, fontWeight: '700', fontFamily: FONTS.heading, letterSpacing: -0.2 },
+  subTopUserMeta: { color: 'rgba(255,249,240,0.88)', fontSize: 13, fontWeight: '500', fontFamily: FONTS.body, marginTop: 1 },
 });

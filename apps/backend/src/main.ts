@@ -1,4 +1,4 @@
-import { ValidationPipe } from '@nestjs/common';
+import { RequestMethod, ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
@@ -21,7 +21,10 @@ async function bootstrap() {
 
   const apiPrefix = process.env.API_PREFIX || 'api/v1';
   app.setGlobalPrefix(apiPrefix, {
-    exclude: ['auth/google', 'auth/google/callback'],
+    exclude: [
+      { path: 'auth/google', method: RequestMethod.GET },
+      { path: 'auth/google/callback', method: RequestMethod.GET },
+    ],
   });
 
   app.useGlobalPipes(

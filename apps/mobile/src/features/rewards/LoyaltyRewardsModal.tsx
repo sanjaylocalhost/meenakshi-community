@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
-import { Modal, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Modal, Share, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
-import { COLORS } from '../../shared/theme';
+import { COLORS, FONTS } from '../../shared/theme';
 
 interface Props {
   visible: boolean;
@@ -19,6 +19,18 @@ export const LoyaltyRewardsModal: React.FC<Props> = ({
   onApplyReferral,
 }) => {
   const [friendCode, setFriendCode] = useState('');
+  const [couponMsg, setCouponMsg] = useState('');
+
+  const handleShareReferral = async () => {
+    try {
+      await Share.share({
+        title: 'Join Meenakshi Community',
+        message: `Join me on Meenakshi Community! Use my referral code ${referralCode} to earn +150 bonus points and unlock coupons like MEENAKSHI100.`,
+      });
+    } catch {
+      setCouponMsg(`Share your code: ${referralCode}`);
+    }
+  };
 
   return (
     <Modal visible={visible} animationType="slide" transparent>
@@ -52,7 +64,7 @@ export const LoyaltyRewardsModal: React.FC<Props> = ({
           <View style={styles.applyRow}>
             <TextInput
               style={styles.refInput}
-              placeholder="Enter friend referral code (e.g. UC-PRIYA-101)"
+              placeholder="Enter referral or coupon code"
               value={friendCode}
               onChangeText={setFriendCode}
               autoCapitalize="characters"
@@ -62,6 +74,7 @@ export const LoyaltyRewardsModal: React.FC<Props> = ({
               onPress={() => {
                 if (friendCode.trim()) {
                   onApplyReferral(friendCode.trim());
+                  setCouponMsg(`Applied code ${friendCode.trim().toUpperCase()}!`);
                   setFriendCode('');
                 }
               }}
@@ -70,8 +83,14 @@ export const LoyaltyRewardsModal: React.FC<Props> = ({
             </TouchableOpacity>
           </View>
 
+          {couponMsg ? <Text style={styles.couponSuccess}>{couponMsg}</Text> : null}
+
+          <TouchableOpacity style={styles.shareRefBtn} onPress={handleShareReferral}>
+            <Text style={styles.shareRefText}>Share Referral Code ({referralCode})</Text>
+          </TouchableOpacity>
+
           <TouchableOpacity style={styles.goldBtn} onPress={onClose}>
-            <Text style={styles.goldBtnText}>Explore rewards</Text>
+            <Text style={styles.goldBtnText}>Done</Text>
           </TouchableOpacity>
 
           <TouchableOpacity style={styles.cancelBtn} onPress={onClose}>
@@ -99,8 +118,26 @@ const styles = StyleSheet.create({
   refInput: { flex: 1, borderWidth: 1, borderColor: COLORS.border, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, fontSize: 13, backgroundColor: COLORS.inputBg },
   applyBtn: { backgroundColor: COLORS.primary, borderRadius: 12, paddingHorizontal: 16, justifyContent: 'center' },
   applyBtnText: { color: '#FFFFFF', fontWeight: '700', fontSize: 13 },
-  goldBtn: { backgroundColor: COLORS.gold, borderRadius: 99, paddingVertical: 15, alignItems: 'center' },
-  goldBtnText: { color: COLORS.text, fontWeight: '800', fontSize: 15.5 },
+  goldBtn: { backgroundColor: COLORS.gold, borderRadius: 99, paddingVertical: 14, alignItems: 'center' },
+  goldBtnText: { color: COLORS.text, fontWeight: '800', fontSize: 15, fontFamily: FONTS.heading },
+  shareRefBtn: {
+    backgroundColor: COLORS.primary,
+    borderRadius: 99,
+    paddingVertical: 13,
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  shareRefText: { color: '#FFFFFF', fontWeight: '700', fontSize: 14.5, fontFamily: FONTS.heading },
+  couponSuccess: {
+    backgroundColor: COLORS.successBg,
+    color: COLORS.primaryDark,
+    fontWeight: '700',
+    fontSize: 12.5,
+    padding: 9,
+    borderRadius: 10,
+    marginBottom: 10,
+    textAlign: 'center',
+  },
   cancelBtn: { paddingVertical: 12, alignItems: 'center', marginTop: 4 },
   cancelText: { color: COLORS.muted, fontWeight: '700', fontSize: 14.5 },
 });

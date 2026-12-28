@@ -8,7 +8,13 @@ export type ServiceSlug =
   | 'investments'
   | 'recharge'
   | 'fastag'
-  | 'travel';
+  | 'travel'
+  | 'health'
+  | 'education'
+  | 'matrimony'
+  | 'hall_booking'
+  | 'legal'
+  | 'jobs';
 
 export interface MobileService {
   slug: ServiceSlug;
