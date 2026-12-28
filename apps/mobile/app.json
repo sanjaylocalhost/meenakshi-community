@@ -30,6 +30,12 @@
     },
     "plugins": [
       "expo-web-browser"
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "9a3ffa1f-5878-49f4-96eb-e4852ad15110"
+      }
+    },
+    "owner": "sanjayappi"
   }
 }
